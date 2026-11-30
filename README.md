@@ -117,3 +117,29 @@ Finance navigation includes Dashboard, Academic Masters (read-only reference dat
 The Finance Admin account is scoped to the seeded National College of Pharmacy institution. Super Admin access remains separate and retains the central administration routes. Finance records are persisted in PostgreSQL using the same database as the Super Admin portal.
 
 Payment gateway credentials and live payment verification are not implemented by this UI; gateway configuration is metadata only. Do not store secret keys in these fields. Live payment integration, refund approval processing, bank reconciliation, scholarship applications/approvals, and production receipt generation require the actual KMCT gateway/accounting requirements and should be completed before production use.
+
+
+## HR Admin portal (added)
+
+The HR Admin portal is available through the same login screen and shared API/database.
+
+- Username: `hr`
+- Password: `HRAdmin123!`
+- Portal: HR Admin (`HR_ADMIN`) for the seeded National College of Pharmacy institution.
+
+### HR features
+- HR dashboard: active employee count, present today and pending leave requests.
+- Employee master: create and list employee records.
+- Daily attendance: select a date and mark employees Present or Absent (also supports Half Day and On Duty through the API).
+- Leave requests: view requests and perform the configured two-stage approval flow (Pending L1 → Pending L2 → Approved, or Rejected).
+- OD / C-Off: review On Duty requests, C-Off credits and utilisation records.
+- HR audit logs: inspect HR actions with actor, entity and timestamp.
+
+New HR tables are created automatically at API startup. The application uses PostgreSQL in Docker Compose. For a production deployment, change all default passwords and secrets, use Alembic migrations for schema evolution, configure role-specific approvers (HOD/Principal), and connect biometric hardware before relying on attendance as an official payroll record.
+
+The HR portal shows actual database records; it does not insert fabricated employee rows to imitate the screenshot.
+
+
+## Code organisation
+
+See [CODE_STRUCTURE.md](CODE_STRUCTURE.md) for a folder-by-folder explanation of the Super Admin, Finance Admin and HR Admin frontend and backend code.

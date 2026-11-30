@@ -290,3 +290,88 @@ class PaymentGatewayConfig(Base):
     payment_mode: Mapped[str] = mapped_column(String(40), default="Online")
     is_sandbox: Mapped[bool] = mapped_column(Boolean, default=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+# HR Admin operational records. Separate tables preserve compatibility with the prototype schema.
+class HRAttendance(Base):
+    __tablename__ = "hr_attendance"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    attendance_date: Mapped[date] = mapped_column(Date, default=date.today, index=True)
+    in_time: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    out_time: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="Not Marked")
+    source: Mapped[str] = mapped_column(String(30), default="Manual")
+    marked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+class HRLeaveType(Base):
+    __tablename__ = "hr_leave_types"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    annual_quota: Mapped[float] = mapped_column(Float, default=0)
+    is_paid: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+class HRLeaveRequest(Base):
+    __tablename__ = "hr_leave_requests"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    leave_type_id: Mapped[int | None] = mapped_column(ForeignKey("hr_leave_types.id"), nullable=True)
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    days: Mapped[float] = mapped_column(Float, default=1)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="Pending L1")
+    level1_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    level1_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    level2_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    level2_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+class HRODRequest(Base):
+    __tablename__ = "hr_od_requests"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    od_date: Mapped[date] = mapped_column(Date)
+    location: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    purpose: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(30), default="Pending")
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+class HRCOffCredit(Base):
+    __tablename__ = "hr_coff_credits"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    earned_date: Mapped[date] = mapped_column(Date)
+    days: Mapped[float] = mapped_column(Float, default=1)
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(30), default="Pending")
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+class HRCOffUtilisation(Base):
+    __tablename__ = "hr_coff_utilisation"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    utilisation_date: Mapped[date] = mapped_column(Date)
+    days: Mapped[float] = mapped_column(Float, default=1)
+    status: Mapped[str] = mapped_column(String(30), default="Pending")
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+class HRAppraisal(Base):
+    __tablename__ = "hr_appraisals"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    period: Mapped[str] = mapped_column(String(60))
+    self_rating: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hod_rating: Mapped[float | None] = mapped_column(Float, nullable=True)
+    principal_rating: Mapped[float | None] = mapped_column(Float, nullable=True)
+    hr_rating: Mapped[float | None] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(String(40), default="Self Appraisal")

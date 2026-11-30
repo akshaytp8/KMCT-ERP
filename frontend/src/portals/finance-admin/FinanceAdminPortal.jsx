@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, AlertCircle, BarChart3, Bell, BookOpen, Check, ChevronDown, ChevronRight, Clock, CreditCard, Download, FileText, GraduationCap, LayoutDashboard, LogOut, Menu, Pencil, Plus, Search, Settings2, ShieldCheck, Trash2, Users, Wallet, X } from 'lucide-react';
-import { api, clearToken } from './api';
+import { api, clearToken } from '../../shared/api/client';
 
 const nav = [
   { title: 'OVERVIEW', items: [['dashboard','Dashboard',LayoutDashboard]] },

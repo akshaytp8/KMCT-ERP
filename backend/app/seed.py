@@ -30,6 +30,13 @@ DEFAULT_PERMISSIONS = [
     ("finance.ledger.manage", "Manage student fee mapping and ledger", "Finance"),
     ("finance.payments.view", "View payment collections", "Finance"),
     ("finance.reports.view", "View finance reports", "Finance"),
+    ("hr.dashboard.view", "View HR dashboard", "HR"),
+    ("hr.employees.manage", "Manage employees", "HR"),
+    ("hr.attendance.manage", "Manage attendance", "HR"),
+    ("hr.leave.manage", "Manage leave and approvals", "HR"),
+    ("hr.od.manage", "Manage On Duty requests", "HR"),
+    ("hr.coff.manage", "Manage compensatory off", "HR"),
+    ("hr.appraisal.manage", "Manage employee appraisal", "HR"),
 ]
 
 def seed_database(db):
@@ -61,6 +68,12 @@ def seed_database(db):
             exists = db.scalar(select(RolePermission).where(RolePermission.role_id == finance_role.id, RolePermission.permission_id == permission.id))
             if not exists:
                 db.add(RolePermission(role_id=finance_role.id, permission_id=permission.id, is_granted=True))
+    hr_role = db.scalar(select(Role).where(Role.key == "HR_ADMIN"))
+    if hr_role:
+        for permission in db.scalars(select(Permission).where(Permission.module == "HR")).all():
+            exists = db.scalar(select(RolePermission).where(RolePermission.role_id == hr_role.id, RolePermission.permission_id == permission.id))
+            if not exists:
+                db.add(RolePermission(role_id=hr_role.id, permission_id=permission.id, is_granted=True))
     username = os.getenv("SUPERADMIN_USERNAME", "admin")
     email = os.getenv("SUPERADMIN_EMAIL", "admin@kmct.local")
     user = db.scalar(select(User).where(User.username == username))
@@ -79,4 +92,13 @@ def seed_database(db):
                             password_hash=hash_password(os.getenv("FINANCE_PASSWORD", "Finance123!")),
                             institution_id=ncp.id, role_id=finance_role.id if finance_role else None, is_active=True)
         db.add(finance_user)
+
+    hr_username = os.getenv("HR_USERNAME", "hr")
+    hr_user = db.scalar(select(User).where(User.username == hr_username))
+    if not hr_user:
+        hr_role = db.scalar(select(Role).where(Role.key == "HR_ADMIN"))
+        hr_user = User(username=hr_username, full_name="Fathima K", email=os.getenv("HR_EMAIL", "hr@kmct.local"),
+                       password_hash=hash_password(os.getenv("HR_PASSWORD", "HRAdmin123!")),
+                       institution_id=ncp.id, role_id=hr_role.id if hr_role else None, is_active=True)
+        db.add(hr_user)
     db.commit()
