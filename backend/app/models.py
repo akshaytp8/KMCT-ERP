@@ -375,3 +375,150 @@ class HRAppraisal(Base):
     principal_rating: Mapped[float | None] = mapped_column(Float, nullable=True)
     hr_rating: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(String(40), default="Self Appraisal")
+
+
+# Faculty academic operations
+class FacultyProfile(Base):
+    __tablename__ = "faculty_profiles"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), unique=True, index=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+
+class FacultyClass(Base):
+    __tablename__ = "faculty_classes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    faculty_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(140))
+    course: Mapped[str] = mapped_column(String(100))
+    batch: Mapped[str] = mapped_column(String(80))
+    semester: Mapped[str] = mapped_column(String(60))
+    subject: Mapped[str] = mapped_column(String(140))
+    room: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    weekday: Mapped[str] = mapped_column(String(20))
+    start_time: Mapped[str] = mapped_column(String(10))
+    end_time: Mapped[str] = mapped_column(String(10))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+class FacultyClassStudent(Base):
+    __tablename__ = "faculty_class_students"
+    __table_args__ = (UniqueConstraint("class_id", "student_id", name="uq_faculty_class_student"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("faculty_classes.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), index=True)
+
+class StudentClassAttendance(Base):
+    __tablename__ = "student_class_attendance"
+    __table_args__ = (UniqueConstraint("class_id", "student_id", "attendance_date", name="uq_class_student_attendance_day"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("faculty_classes.id"), index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), index=True)
+    attendance_date: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="Present")
+    marked_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+class AttendanceCorrectionRequest(Base):
+    __tablename__ = "attendance_correction_requests"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("faculty_classes.id"), index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), index=True)
+    attendance_date: Mapped[date] = mapped_column(Date)
+    current_status: Mapped[str] = mapped_column(String(20))
+    requested_status: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(30), default="Pending HOD")
+    requested_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+class InternalAssessment(Base):
+    __tablename__ = "internal_assessments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("faculty_classes.id"), index=True)
+    title: Mapped[str] = mapped_column(String(140))
+    assessment_type: Mapped[str] = mapped_column(String(60), default="Internal")
+    assessment_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    max_marks: Mapped[float] = mapped_column(Float, default=100)
+    status: Mapped[str] = mapped_column(String(30), default="Draft")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+class AssessmentMark(Base):
+    __tablename__ = "assessment_marks"
+    __table_args__ = (UniqueConstraint("assessment_id", "student_id", name="uq_assessment_student_mark"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("internal_assessments.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), index=True)
+    marks_obtained: Mapped[float] = mapped_column(Float, default=0)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+class LessonPlan(Base):
+    __tablename__ = "lesson_plans"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("faculty_classes.id"), index=True)
+    faculty_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    topic: Mapped[str] = mapped_column(String(180))
+    learning_outcomes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    scheduled_date: Mapped[date] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(30), default="Planned")
+    resources: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+class AcademicCalendarEvent(Base):
+    __tablename__ = "academic_calendar_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(180))
+    event_type: Mapped[str] = mapped_column(String(60), default="Academic")
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+class LMSContent(Base):
+    __tablename__ = "lms_content"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("faculty_classes.id"), index=True)
+    faculty_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(180))
+    content_type: Mapped[str] = mapped_column(String(40), default="Material")
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resource_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+class StudentFeedback(Base):
+    __tablename__ = "student_feedback"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("faculty_classes.id"), index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), index=True)
+    faculty_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    rating: Mapped[int] = mapped_column(Integer, default=5)
+    comments: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+class FacultyNotice(Base):
+    __tablename__ = "faculty_notices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(180))
+    message: Mapped[str] = mapped_column(Text)
+    audience: Mapped[str] = mapped_column(String(40), default="Faculty")
+    published_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+class HRLeaveBalance(Base):
+    __tablename__ = "hr_leave_balances"
+    __table_args__ = (UniqueConstraint("employee_id", "leave_type_id", name="uq_employee_leave_balance"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
+    leave_type_id: Mapped[int] = mapped_column(ForeignKey("hr_leave_types.id"), index=True)
+    opening_balance: Mapped[float] = mapped_column(Float, default=0)
+    credited: Mapped[float] = mapped_column(Float, default=0)
+    used: Mapped[float] = mapped_column(Float, default=0)

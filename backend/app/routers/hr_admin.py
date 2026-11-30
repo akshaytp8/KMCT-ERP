@@ -117,7 +117,11 @@ def hr_leave_create(payload: dict, user: models.User = Depends(get_current_user)
 
 @router.post("/api/hr/leave-requests/{request_id}/decision")
 def hr_leave_decision(request_id: int, payload: dict, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    require_hr(user, db); obj=db.get(models.HRLeaveRequest,request_id)
+    require_hr(user, db)
+    role = db.get(models.Role, user.role_id) if user.role_id else None
+    if role and role.key == "HR_ADMIN":
+        raise HTTPException(403, "Leave approvals are handled by HOD (Level 1) and Principal (Level 2).")
+    obj=db.get(models.HRLeaveRequest,request_id)
     if not obj or (user.institution_id and obj.institution_id!=user.institution_id): raise HTTPException(404,"Leave request not found")
     decision=payload.get("decision"); level=payload.get("level")
     if decision not in {"Approve","Reject"}: raise HTTPException(422,"Decision must be Approve or Reject")
@@ -175,7 +179,11 @@ def hr_resource_update(resource: str, record_id: int, payload: dict, user: model
 
 @router.post("/api/hr/od-requests/{record_id}/decision")
 def hr_od_decision(record_id: int,payload: dict,user: models.User=Depends(get_current_user),db: Session=Depends(get_db)):
-    require_hr(user,db); obj=db.get(models.HRODRequest,record_id)
+    require_hr(user,db)
+    role = db.get(models.Role, user.role_id) if user.role_id else None
+    if role and role.key == "HR_ADMIN":
+        raise HTTPException(403, "OD approvals are handled by HOD (Level 1) and Principal (Level 2).")
+    obj=db.get(models.HRODRequest,record_id)
     if not obj or (user.institution_id and obj.institution_id!=user.institution_id): raise HTTPException(404,"OD request not found")
     if obj.status!="Pending": raise HTTPException(409,"Request already processed")
     obj.status="Approved" if payload.get("decision")=="Approve" else "Rejected"; obj.approved_by=user.id
@@ -183,7 +191,11 @@ def hr_od_decision(record_id: int,payload: dict,user: models.User=Depends(get_cu
 
 @router.post("/api/hr/coff-credits/{record_id}/decision")
 def hr_coff_decision(record_id: int,payload: dict,user: models.User=Depends(get_current_user),db: Session=Depends(get_db)):
-    require_hr(user,db); obj=db.get(models.HRCOffCredit,record_id)
+    require_hr(user,db)
+    role = db.get(models.Role, user.role_id) if user.role_id else None
+    if role and role.key == "HR_ADMIN":
+        raise HTTPException(403, "C-Off approvals are handled by HOD (Level 1) and Principal (Level 2).")
+    obj=db.get(models.HRCOffCredit,record_id)
     if not obj or (user.institution_id and obj.institution_id!=user.institution_id): raise HTTPException(404,"C-Off request not found")
     if obj.status!="Pending": raise HTTPException(409,"Request already processed")
     obj.status="Approved" if payload.get("decision")=="Approve" else "Rejected"; obj.approved_by=user.id

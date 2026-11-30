@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .database import Base, engine, SessionLocal
 from .seed import seed_database
-from .routers import auth, super_admin, finance_admin, hr_admin
+from .routers import auth, super_admin, finance_admin, hr_admin, faculty
 
 app = FastAPI(
     title="KMCT ERP API",
@@ -27,6 +27,7 @@ app.include_router(auth.router)
 app.include_router(super_admin.router)
 app.include_router(finance_admin.router)
 app.include_router(hr_admin.router)
+app.include_router(faculty.router)
 
 
 @app.on_event("startup")

@@ -28,6 +28,12 @@ services:
       FINANCE_USERNAME: ${FINANCE_USERNAME:-finance}
       FINANCE_EMAIL: ${FINANCE_EMAIL:-finance@kmct.local}
       FINANCE_PASSWORD: ${FINANCE_PASSWORD:-Finance123!}
+      FACULTY_PASSWORD: ${FACULTY_PASSWORD:-Faculty123!}
+      HOD_PASSWORD: ${HOD_PASSWORD:-HOD123!}
+      PRINCIPAL_PASSWORD: ${PRINCIPAL_PASSWORD:-Principal123!}
+      HR_USERNAME: ${HR_USERNAME:-hr}
+      HR_EMAIL: ${HR_EMAIL:-hr@kmct.local}
+      HR_PASSWORD: ${HR_PASSWORD:-HRAdmin123!}
     ports:
       - "8000:8000"
     depends_on:

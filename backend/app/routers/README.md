@@ -10,3 +10,7 @@ Each file owns the API endpoints for one portal:
 All routers use shared SQLAlchemy models from `app/models.py`, the database session from `app/database.py`, and common authentication / audit helpers from `app/core/dependencies.py`.
 
 When adding an endpoint, add it to the matching role router and keep the existing `/api/...` route naming convention.
+
+## Faculty / HOD / Principal
+
+`faculty.py` contains `/api/faculty/*` endpoints for classes, students, student attendance, internal assessments, lesson plans, calendar, LMS records, feedback, notices, leave balances and faculty requests. HOD and Principal approval APIs implement Level 1 and Level 2 request handling. The router uses shared auth, database, serialization and audit helpers.
