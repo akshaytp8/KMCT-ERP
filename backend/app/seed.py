@@ -1,7 +1,7 @@
 import os
 from datetime import date
 from sqlalchemy import select
-from .models import (Institution, Role, Permission, RolePermission, User, Employee, FacultyProfile, FacultyClass, FacultyClassStudent, Student, HRLeaveType, HRLeaveBalance, AcademicCalendarEvent, FacultyNotice)
+from .models import (Institution, Role, Permission, RolePermission, User, Employee, FacultyProfile, FacultyClass, FacultyClassStudent, Student, HRLeaveType, HRLeaveBalance, AcademicCalendarEvent, FacultyNotice, StudentPortalProfile)
 from .security import hash_password
 
 DEFAULT_ROLES = [
@@ -190,6 +190,20 @@ def seed_database(db):
             if not db.scalar(select(FacultyClassStudent).where(
                 FacultyClassStudent.class_id == cls.id, FacultyClassStudent.student_id == student.id)):
                 db.add(FacultyClassStudent(class_id=cls.id, student_id=student.id))
+
+    # Development student login linked to the first seeded student record.
+    student_username = os.getenv("STUDENT_USERNAME", "student")
+    student_user = db.scalar(select(User).where(User.username == student_username))
+    if not student_user:
+        student_role = db.scalar(select(Role).where(Role.key == "STUDENT"))
+        student_user = User(username=student_username, full_name=student_rows[0].full_name,
+            email=os.getenv("STUDENT_EMAIL", "student@kmct.local"),
+            password_hash=hash_password(os.getenv("STUDENT_PASSWORD", "Student123!")),
+            institution_id=ncp.id, role_id=student_role.id if student_role else None, is_active=True)
+        db.add(student_user)
+        db.flush()
+    if not db.scalar(select(StudentPortalProfile).where(StudentPortalProfile.user_id == student_user.id)):
+        db.add(StudentPortalProfile(user_id=student_user.id, student_id=student_rows[0].id, institution_id=ncp.id))
 
     # Seed leave types and a sample faculty balance for the screenshot's balance cards.
     leave_defaults = [("CL", 12), ("SL", 8), ("EL", 15)]

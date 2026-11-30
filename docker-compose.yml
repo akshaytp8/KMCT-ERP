@@ -34,6 +34,9 @@ services:
       HR_USERNAME: ${HR_USERNAME:-hr}
       HR_EMAIL: ${HR_EMAIL:-hr@kmct.local}
       HR_PASSWORD: ${HR_PASSWORD:-HRAdmin123!}
+      STUDENT_USERNAME: ${STUDENT_USERNAME:-student}
+      STUDENT_EMAIL: ${STUDENT_EMAIL:-student@kmct.local}
+      STUDENT_PASSWORD: ${STUDENT_PASSWORD:-Student123!}
     ports:
       - "8000:8000"
     depends_on:

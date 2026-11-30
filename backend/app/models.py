@@ -165,6 +165,7 @@ class FeeAssignment(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     student_id: Mapped[int | None] = mapped_column(ForeignKey("students.id"), nullable=True, index=True)
     institution_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    fee_head_id: Mapped[int | None] = mapped_column(ForeignKey("fee_heads.id"), nullable=True, index=True)
     amount: Mapped[float] = mapped_column(Float, default=0)
     status: Mapped[str] = mapped_column(String(40), default="Unpaid")
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -251,6 +252,41 @@ class ScholarshipScheme(Base):
     category: Mapped[str] = mapped_column(String(100))
     amount: Mapped[float] = mapped_column(Float, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+
+class StudentPortalProfile(Base):
+    __tablename__ = "student_portal_profiles"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), unique=True, index=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+
+
+class StudentScholarshipApplication(Base):
+    __tablename__ = "student_scholarship_applications"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), index=True)
+    scheme_id: Mapped[int] = mapped_column(ForeignKey("scholarship_schemes.id"), index=True)
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(40), default="Pending")
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reviewer_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class StudentSupportTicket(Base):
+    __tablename__ = "student_support_tickets"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id"), index=True)
+    subject: Mapped[str] = mapped_column(String(180))
+    category: Mapped[str] = mapped_column(String(80), default="General")
+    message: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(40), default="Open")
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
 
 class PaymentTransaction(Base):
     __tablename__ = "payment_transactions"

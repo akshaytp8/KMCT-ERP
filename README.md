@@ -43,8 +43,6 @@ The backend creates missing tables on startup and seeds the National College of 
 
 Set the corresponding `*_PASSWORD` values in `.env` before first startup. Seeded demo users are for local development only; replace them with approved user accounts and strong credentials before deployment.
 
-If Faculty/HOD/Principal login fails after upgrading an existing database, run this one-time local recovery command from the project root: `docker compose exec backend python -m app.reset_demo_portal_users`. It repairs the three demo users (including stale passwords or role assignments) without deleting the database. Then try the credentials above again. This command resets these demo passwords to the documented defaults; do not use it in production.
-
 ## Project structure
 
 ```text
@@ -129,3 +127,13 @@ npm run dev
 ```
 
 Set `DATABASE_URL`, `JWT_SECRET` and the role passwords in the environment first. The frontend API base defaults to `http://localhost:8000`; set `VITE_API_BASE_URL` when the API is hosted elsewhere.
+
+## Student Portal demo
+
+- Username: `student`
+- Password: `Student123!`
+- Linked demo student: `NCP2024001` (Aarav Menon)
+
+Student Portal modules follow the 20 key screens in Section 5.2 of `FinHR Final.docx`: login, dashboard, profile, academic details, fee summary, fee head-wise details, outstanding fee, opening balance, scholarship application/status, online payment, payment history/status, receipt download, fee statement, attendance summary/history, timetable, notices/notifications, and help/support. Examination and Results, LMS, Library, Hostel, Transport, Certificates and Grievance Management are listed as future modules in the document and are not represented as completed Student Portal features.
+
+The Student Portal reads financial records from the shared Finance tables and academic records from the shared academic tables. It does not maintain a separate student database. Online payment is intentionally unavailable in this build: a configured merchant record is not sufficient to safely process payments. Server-side gateway initiation, signature verification and reconciliation must be implemented before enabling live payments. The payment screen explains this rather than pretending a payment succeeded.

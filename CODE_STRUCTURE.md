@@ -96,3 +96,21 @@ app/
 5. FastAPI validates the JWT and role.
 6. The role router reads/writes shared PostgreSQL records.
 7. Important changes create audit log entries.
+
+## Student Portal
+
+Frontend: `frontend/src/portals/student/`
+- `StudentPortal.jsx` — Student navigation, shared shell, role-specific layout.
+- `pages/StudentPages.jsx` — dashboard, profile, academics, fee views, scholarships, payments, attendance, timetable, calendar, learning materials, notices and support screens.
+- `student.css` — Student-specific styles using the same KMCT blue theme and shared design tokens.
+
+Backend: `backend/app/routers/student.py`
+- All student APIs resolve the authenticated account through `StudentPortalProfile`.
+- Student data is always scoped to the linked student and institution.
+- Scholarship applications and support requests are stored as student-owned records.
+- Online payment remains disabled until a real server-side gateway integration and signed callback verification are configured.
+
+Database additions:
+- `student_portal_profiles` — links one student login to one student master record.
+- `student_scholarship_applications` — student scholarship requests and review status.
+- `student_support_tickets` — student help and support requests.

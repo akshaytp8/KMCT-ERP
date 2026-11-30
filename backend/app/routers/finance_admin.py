@@ -87,7 +87,13 @@ def finance_create_assignment(payload: dict, user: models.User = Depends(get_cur
     if not student or (user.institution_id and student.institution_id!=user.institution_id): raise HTTPException(404,"Student not found")
     if amount<=0: raise HTTPException(422,"Amount must be greater than zero")
     due_date=parse_value(models.FeeAssignment,"due_date",payload.get("due_date"))
-    assignment=models.FeeAssignment(student_id=student.id,institution_id=student.institution_id,amount=amount,status="Unpaid",due_date=due_date)
+    fee_head_id=int(payload.get("fee_head_id") or 0) or None
+    if fee_head_id:
+        head=db.get(models.FeeHead,fee_head_id)
+        if not head or head.institution_id != student.institution_id:
+            raise HTTPException(404,"Fee head not found")
+    assignment=models.FeeAssignment(student_id=student.id,institution_id=student.institution_id,
+        fee_head_id=fee_head_id,amount=amount,status="Unpaid",due_date=due_date)
     db.add(assignment); db.flush()
     db.add(models.StudentLedger(institution_id=student.institution_id,student_id=student.id,entry_type="FEE_ASSIGNED",
         reference=f"FEE-{assignment.id}",debit=amount,credit=0,narration=payload.get("narration") or "Fee assigned",entry_date=date.today()))

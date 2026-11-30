@@ -14,3 +14,5 @@ When adding an endpoint, add it to the matching role router and keep the existin
 ## Faculty / HOD / Principal
 
 `faculty.py` contains `/api/faculty/*` endpoints for classes, students, student attendance, internal assessments, lesson plans, calendar, LMS records, feedback, notices, leave balances and faculty requests. HOD and Principal approval APIs implement Level 1 and Level 2 request handling. The router uses shared auth, database, serialization and audit helpers.
+
+- `student.py` — authenticated student self-service APIs for profile, academics, fees, scholarships, attendance, timetable, notices, learning resources and support.
