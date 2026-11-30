@@ -160,6 +160,8 @@ def hr_resource_create(resource: str, payload: dict, user: models.User = Depends
     if resource not in HR_RESOURCES: raise HTTPException(404,"Unknown HR resource")
     model, fields=HR_RESOURCES[resource]
     data={k:parse_value(model,k,v) for k,v in payload.items() if k in fields}
+    if resource == "appraisals" and data.get("self_rating") is not None and not data.get("status"):
+        data["status"] = "Pending HOD"
     if "institution_id" in model.__table__.columns: data["institution_id"]=user.institution_id or payload.get("institution_id")
     obj=model(**data); db.add(obj)
     try:
@@ -202,3 +204,36 @@ def hr_coff_decision(record_id: int,payload: dict,user: models.User=Depends(get_
     write_audit(db,user,"COFF_"+obj.status.upper(),"HR_COFF",obj.id,{},obj.institution_id); db.commit(); db.refresh(obj); return serialize(obj)
 
 
+
+
+@router.post("/api/hr/appraisals/{appraisal_id}/final-decision")
+def hr_appraisal_final_decision(appraisal_id: int, payload: dict,
+                                user: models.User = Depends(get_current_user),
+                                db: Session = Depends(get_db)):
+    require_hr(user, db)
+    appraisal = db.get(models.HRAppraisal, appraisal_id)
+    if not appraisal or (user.institution_id and appraisal.institution_id != user.institution_id):
+        raise HTTPException(404, "Appraisal record not found")
+    if appraisal.status != "Pending HR":
+        raise HTTPException(409, "Appraisal is not awaiting HR review")
+    decision = payload.get("decision")
+    if decision not in {"Approve", "Reject"}:
+        raise HTTPException(422, "Decision must be Approve or Reject")
+    rating = None
+    if decision == "Approve":
+        try:
+            rating = float(payload.get("rating"))
+        except (TypeError, ValueError):
+            raise HTTPException(422, "An HR rating from 1 to 5 is required")
+        if not 1 <= rating <= 5:
+            raise HTTPException(422, "Rating must be between 1 and 5")
+        appraisal.hr_rating = rating
+        appraisal.status = "Final Approved"
+    else:
+        appraisal.status = "Rejected"
+    write_audit(db, user, "APPRAISAL_HR_" + decision.upper(), "HR_APPRAISAL",
+                appraisal.id, {"hr_rating": rating, "status": appraisal.status},
+                appraisal.institution_id)
+    db.commit()
+    db.refresh(appraisal)
+    return serialize(appraisal)

@@ -558,3 +558,49 @@ class HRLeaveBalance(Base):
     opening_balance: Mapped[float] = mapped_column(Float, default=0)
     credited: Mapped[float] = mapped_column(Float, default=0)
     used: Mapped[float] = mapped_column(Float, default=0)
+
+
+# Admin portal: extended student profile, document registry and academic progression history.
+class AdminStudentProfile(Base):
+    __tablename__ = "admin_student_profiles"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), unique=True, index=True)
+    date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
+    gender: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    guardian_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    guardian_phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    admission_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+class AdminStudentDocument(Base):
+    __tablename__ = "admin_student_documents"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
+    document_type: Mapped[str] = mapped_column(String(80))
+    original_name: Mapped[str] = mapped_column(String(255))
+    stored_name: Mapped[str] = mapped_column(String(255), unique=True)
+    content_type: Mapped[str] = mapped_column(String(120))
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+class StudentAcademicHistory(Base):
+    __tablename__ = "student_academic_history"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("students.id", ondelete="CASCADE"), index=True)
+    academic_year_id: Mapped[int | None] = mapped_column(ForeignKey("academic_years.id"), nullable=True)
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id"), nullable=True)
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id"), nullable=True)
+    semester_id: Mapped[int | None] = mapped_column(ForeignKey("semesters.id"), nullable=True)
+    course_label: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    batch_label: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    semester_label: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    effective_date: Mapped[date] = mapped_column(Date, default=date.today)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_current: Mapped[bool] = mapped_column(Boolean, default=True)
+    updated_by: Mapped[int] = mapped_column(ForeignKey("users.id"))

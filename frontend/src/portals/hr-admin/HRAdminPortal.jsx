@@ -6,7 +6,7 @@ const NAV=[
  {title:'OVERVIEW',items:[['dashboard','Dashboard',LayoutDashboard]]},
  {title:'EMPLOYEE MANAGEMENT',items:[['employees','Employees',Users]]},
  {title:'TIME & ATTENDANCE',items:[['attendance','Attendance',Clock]]},
- {title:'REQUESTS & APPROVALS',items:[['leave','Leave Requests',CalendarDays],['od','OD / C-Off',ClipboardCheck]]},
+ {title:'REQUESTS & APPROVALS',items:[['leave','Leave Requests',CalendarDays],['od','OD / C-Off',ClipboardCheck],['appraisals','Employee Appraisals',FileText]]},
  {title:'MONITORING',items:[['audit','Audit Logs',FileText]]}
 ];
 const money=n=>new Intl.NumberFormat('en-IN').format(Number(n||0));
@@ -29,7 +29,7 @@ export default function HRPortal({user,onLogout}){
   {menuOpen&&<button className="sidebar-backdrop" onClick={()=>setMenuOpen(false)} aria-label="Close menu"/>}
   <main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={()=>setMenuOpen(true)}><Menu size={20}/></button><div className="breadcrumb">KMCT ERP <ChevronRight size={14}/><b>{title}</b></div></div><div className="topbar-right"><span className="topbar-institution">{user?.full_name||'HR Admin'} <span className="topbar-sep">·</span> HR <span className="topbar-sep">·</span> National College of Pharmacy</span><div className="top-avatar">{(user?.full_name||'H')[0]}</div></div></header>
    <div className="page-wrap">
-    {active==='dashboard'?<Dashboard refresh={refresh} go={setActive}/>:active==='employees'?<Employees refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='attendance'?<Attendance date={date} setDate={setDate} refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='leave'?<Leave refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='od'?<ODCoff refresh={refresh} changed={m=>{reload();setToast(m)}}/>:<Audit refresh={refresh}/>}
+    {active==='dashboard'?<Dashboard refresh={refresh} go={setActive}/>:active==='employees'?<Employees refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='attendance'?<Attendance date={date} setDate={setDate} refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='leave'?<Leave refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='od'?<ODCoff refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='appraisals'?<Appraisals refresh={refresh} changed={m=>{reload();setToast(m)}}/>:<Audit refresh={refresh}/>}
     <footer className="page-footer">© {new Date().getFullYear()} KMCT ERP <span>·</span> HR Admin Portal <span className="footer-status"><i/> HR workspace</span></footer>
    </div>
   </main>{toast&&<div className="toast"><Check size={17}/>{toast}</div>}
@@ -82,3 +82,51 @@ function ODCoff({refresh,changed}){
 }
 function Audit({refresh}){const [rows,setRows]=useState([]),[err,setErr]=useState('');useEffect(()=>{api('/api/hr/audit-logs').then(setRows).catch(e=>setErr(e.message))},[refresh]);return <><Header title="HR audit logs" desc="Track employee, attendance and approval actions with actor and timestamp."/>{err&&<div className="banner error-banner">{err}</div>}<Table columns={[{key:'created_at',label:'TIME'},{key:'actor_name',label:'USER'},{key:'action',label:'ACTION'},{key:'entity',label:'ENTITY'},{key:'details',label:'DETAIL',render:r=>JSON.stringify(r.details||{})}]} rows={rows}/></>}
 function Modal({title,close,children}){return <div className="hr-modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&close()}><div className="hr-modal"><div className="hr-modal-head"><b>{title}</b><button className="icon-btn" onClick={close}><X size={18}/></button></div>{children}</div></div>}
+
+
+function Appraisals({refresh,changed}){
+ const [rows,setRows]=useState([]),[employees,setEmployees]=useState([]),[err,setErr]=useState('');
+ const [form,setForm]=useState({employee_id:'',period:''});
+ async function load(){
+  try{const [a,e]=await Promise.all([api('/api/hr/appraisals'),api('/api/hr/employees')]);setRows(a);setEmployees(e)}
+  catch(e){setErr(e.message)}
+ }
+ useEffect(()=>{load()},[refresh]);
+ async function start(e){
+  e.preventDefault();setErr('');
+  try{await api('/api/hr/appraisals',{method:'POST',body:JSON.stringify({employee_id:Number(form.employee_id),period:form.period})});setForm({employee_id:'',period:''});await load();changed('Appraisal cycle started. Employee can now submit self-appraisal.')}
+  catch(e){setErr(e.message)}
+ }
+ async function decision(row,decision){
+  let rating=null;
+  if(decision==='Approve'){
+   const value=window.prompt('Enter HR appraisal rating from 1 to 5:','4');
+   if(value===null)return;
+   rating=Number(value);
+   if(!Number.isFinite(rating)||rating<1||rating>5){setErr('Rating must be a number from 1 to 5.');return;}
+  }
+  try{await api(`/api/hr/appraisals/${row.id}/final-decision`,{method:'POST',body:JSON.stringify({decision,rating})});await load();changed(`HR appraisal ${decision.toLowerCase()}d.`)}
+  catch(e){setErr(e.message)}
+ }
+ return <><Header title="Employee appraisal" desc="Start an appraisal cycle, monitor employee self-appraisal, HOD evaluation and Principal review, then complete final HR approval."/>
+  <div className="approval-note"><CheckCircle2 size={17}/> Workflow: HR starts a cycle → Employee self-appraisal → HOD evaluation → Principal review → HR review and final approval.</div>
+  {err&&<div className="banner error-banner">{err}</div>}
+  <div className="panel hr-form-panel"><div className="panel-head"><h3>Start appraisal cycle</h3><span className="panel-chip">Self-appraisal first</span></div>
+   <form className="hr-form" onSubmit={start}>
+    <label>Employee<select required value={form.employee_id} onChange={e=>setForm({...form,employee_id:e.target.value})}><option value="">Select employee</option>{employees.map(x=><option value={x.id} key={x.id}>{x.employee_no} · {x.full_name}</option>)}</select></label>
+    <label>Appraisal period<input required value={form.period} onChange={e=>setForm({...form,period:e.target.value})} placeholder="2026 Annual"/></label>
+    <button className="primary-btn full">Start appraisal</button>
+   </form>
+  </div>
+  <Table columns={[
+   {key:'employee_id',label:'EMPLOYEE ID'},
+   {key:'period',label:'APPRAISAL PERIOD'},
+   {key:'self_rating',label:'SELF RATING'},
+   {key:'hod_rating',label:'HOD RATING'},
+   {key:'principal_rating',label:'PRINCIPAL RATING'},
+   {key:'hr_rating',label:'HR RATING'},
+   {key:'status',label:'STATUS',render:r=><Status value={r.status}/>},
+    {key:'action',label:'ACTION',render:r=><div className="mark-actions"><button className="mark-present" disabled={r.status!=='Pending HR'} onClick={()=>decision(r,'Approve')}>Final approve</button><button className="mark-absent" disabled={r.status!=='Pending HR'} onClick={()=>decision(r,'Reject')}>Reject</button></div>}
+  ]} rows={rows}/>
+ </>;
+}

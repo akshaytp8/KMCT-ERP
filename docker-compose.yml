@@ -37,8 +37,14 @@ services:
       STUDENT_USERNAME: ${STUDENT_USERNAME:-student}
       STUDENT_EMAIL: ${STUDENT_EMAIL:-student@kmct.local}
       STUDENT_PASSWORD: ${STUDENT_PASSWORD:-Student123!}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-adminoffice}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-adminoffice@kmct.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin123!}
+      STUDENT_DOCUMENT_DIR: /app/uploads/student-documents
     ports:
       - "8000:8000"
+    volumes:
+      - kmct_uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -56,3 +62,4 @@ services:
 
 volumes:
   kmct_pgdata:
+  kmct_uploads:

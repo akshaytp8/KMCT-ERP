@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { X, AlertCircle } from 'lucide-react';
+import { api } from '../../../shared/api/client';
 
 export function Status({value}) {
   const v=String(value||'Pending'); const lower=v.toLowerCase();
@@ -13,7 +14,7 @@ export function Header({title,desc,action}) {
   return <div className="page-header faculty-page-header"><div><div className="eyebrow">KMCT ERP · FACULTY & ACADEMIC</div><h1>{title}</h1><p>{desc}</p></div>{action}</div>;
 }
 
-export function Table({columns,rows,empty='No records found.'}) {
+export function Table({columns,rows=[],empty='No records found.'}) {
   return <div className="panel faculty-table-panel"><div className="table-scroll"><table><thead><tr>{columns.map(c=><th key={c.key}>{c.label}</th>)}</tr></thead><tbody>
     {rows.length?rows.map((r,i)=><tr key={r.id||r.student_id||r.employee_id||i}>{columns.map(c=><td key={c.key}>{c.render?c.render(r):r[c.key]??'—'}</td>)}</tr>):<tr><td colSpan={columns.length}><div className="empty-state">{empty}</div></td></tr>}
   </tbody></table></div></div>;

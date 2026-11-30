@@ -45,6 +45,11 @@ DEFAULT_PERMISSIONS = [
     ("faculty.leave.apply", "Apply for faculty leave and OD", "Faculty"),
     ("approvals.level1", "Review Level 1 requests", "Approvals"),
     ("approvals.level2", "Review Level 2 requests", "Approvals"),
+    ("admin.students.manage", "Manage student admissions and records", "Admin"),
+    ("admin.academics.manage", "Manage academic mappings and timetable", "Admin"),
+    ("admin.documents.manage", "Manage student documents", "Admin"),
+    ("admin.users.manage", "Manage institution user access", "Admin"),
+    ("admin.reports.view", "View student and academic reports", "Admin"),
 ]
 
 def seed_database(db):
@@ -82,6 +87,13 @@ def seed_database(db):
             exists = db.scalar(select(RolePermission).where(RolePermission.role_id == hr_role.id, RolePermission.permission_id == permission.id))
             if not exists:
                 db.add(RolePermission(role_id=hr_role.id, permission_id=permission.id, is_granted=True))
+
+    admin_role = db.scalar(select(Role).where(Role.key == "ADMIN"))
+    if admin_role:
+        for permission in db.scalars(select(Permission).where(Permission.module == "Admin")).all():
+            exists = db.scalar(select(RolePermission).where(RolePermission.role_id == admin_role.id, RolePermission.permission_id == permission.id))
+            if not exists:
+                db.add(RolePermission(role_id=admin_role.id, permission_id=permission.id, is_granted=True))
     # Academic roles receive only their relevant starter permissions.
     for role_key, modules in [
         ("FACULTY", {"Faculty"}),
@@ -124,6 +136,15 @@ def seed_database(db):
                        password_hash=hash_password(os.getenv("HR_PASSWORD", "HRAdmin123!")),
                        institution_id=ncp.id, role_id=hr_role.id if hr_role else None, is_active=True)
         db.add(hr_user)
+
+    admin_username = os.getenv("ADMIN_USERNAME", "adminoffice")
+    admin_user = db.scalar(select(User).where(User.username == admin_username))
+    if not admin_user:
+        admin_role = db.scalar(select(Role).where(Role.key == "ADMIN"))
+        admin_user = User(username=admin_username, full_name="NCP Admin", email=os.getenv("ADMIN_EMAIL", "adminoffice@kmct.local"),
+                          password_hash=hash_password(os.getenv("ADMIN_PASSWORD", "Admin123!")),
+                          institution_id=ncp.id, role_id=admin_role.id if admin_role else None, is_active=True)
+        db.add(admin_user)
     # Development demo accounts for the Faculty / HOD / Principal workflow.
     # In production, create named accounts through the approved user-management process.
     staff_accounts = [

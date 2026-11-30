@@ -669,3 +669,95 @@ def reviewer_employees(user: models.User = Depends(get_current_user), db: Sessio
     stmt = select(models.Employee)
     if user.institution_id: stmt = stmt.where(models.Employee.institution_id == user.institution_id)
     return [serialize(x) for x in db.scalars(stmt.order_by(models.Employee.department, models.Employee.full_name)).all()]
+
+
+@router.get("/appraisals")
+def list_appraisal_reviews(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    reviewer = require_reviewer(user, db)
+    stage = "Pending HOD" if reviewer == "HOD" else "Pending Principal"
+    stmt = select(models.HRAppraisal).where(models.HRAppraisal.status == stage)
+    if user.institution_id:
+        stmt = stmt.where(models.HRAppraisal.institution_id == user.institution_id)
+    rows = db.scalars(stmt.order_by(models.HRAppraisal.id.desc())).all()
+    output = []
+    for row in rows:
+        employee = db.get(models.Employee, row.employee_id)
+        item = serialize(row)
+        item["employee_name"] = employee.full_name if employee else "—"
+        item["employee_no"] = employee.employee_no if employee else "—"
+        item["department"] = employee.department if employee else "—"
+        output.append(item)
+    return output
+
+
+@router.post("/appraisals/{appraisal_id}/decision")
+def review_appraisal(appraisal_id: int, payload: dict,
+                     user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    reviewer = require_reviewer(user, db)
+    appraisal = db.get(models.HRAppraisal, appraisal_id)
+    if not appraisal or (user.institution_id and appraisal.institution_id != user.institution_id):
+        raise HTTPException(404, "Appraisal record not found")
+    decision = payload.get("decision")
+    if decision not in {"Approve", "Reject"}:
+        raise HTTPException(422, "Decision must be Approve or Reject")
+    expected = "Pending HOD" if reviewer == "HOD" else "Pending Principal"
+    if appraisal.status != expected:
+        raise HTTPException(409, f"Appraisal is not awaiting {reviewer} review")
+    rating = payload.get("rating")
+    if decision == "Approve":
+        try:
+            rating = float(rating)
+        except (TypeError, ValueError):
+            raise HTTPException(422, "A rating from 1 to 5 is required")
+        if rating < 1 or rating > 5:
+            raise HTTPException(422, "Rating must be between 1 and 5")
+        if reviewer == "HOD":
+            appraisal.hod_rating = rating
+            appraisal.status = "Pending Principal"
+        else:
+            appraisal.principal_rating = rating
+            appraisal.status = "Pending HR"
+    else:
+        appraisal.status = "Rejected"
+    write_audit(db, user, "APPRAISAL_" + reviewer + "_" + decision.upper(),
+                "HR_APPRAISAL", appraisal.id,
+                {"rating": rating if decision == "Approve" else None, "status": appraisal.status},
+                appraisal.institution_id)
+    db.commit()
+    db.refresh(appraisal)
+    return serialize(appraisal)
+
+
+@router.get("/my-appraisals")
+def my_appraisals(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_faculty(user, db)
+    employee = current_employee(user, db)
+    stmt = select(models.HRAppraisal).where(models.HRAppraisal.employee_id == employee.id)
+    if user.institution_id:
+        stmt = stmt.where(models.HRAppraisal.institution_id == user.institution_id)
+    return [serialize(x) for x in db.scalars(stmt.order_by(models.HRAppraisal.id.desc())).all()]
+
+
+@router.post("/my-appraisals/{appraisal_id}/submit")
+def submit_self_appraisal(appraisal_id: int, payload: dict,
+                          user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_faculty(user, db)
+    employee = current_employee(user, db)
+    appraisal = db.get(models.HRAppraisal, appraisal_id)
+    if not appraisal or appraisal.employee_id != employee.id:
+        raise HTTPException(404, "Your appraisal record was not found")
+    if appraisal.status not in {"Self Appraisal", "Awaiting Self Appraisal"}:
+        raise HTTPException(409, "This appraisal is no longer awaiting self-appraisal")
+    try:
+        rating = float(payload.get("self_rating"))
+    except (TypeError, ValueError):
+        raise HTTPException(422, "A self-rating from 1 to 5 is required")
+    if not 1 <= rating <= 5:
+        raise HTTPException(422, "Rating must be between 1 and 5")
+    appraisal.self_rating = rating
+    appraisal.status = "Pending HOD"
+    write_audit(db, user, "APPRAISAL_SELF_SUBMIT", "HR_APPRAISAL", appraisal.id,
+                {"self_rating": rating}, appraisal.institution_id)
+    db.commit()
+    db.refresh(appraisal)
+    return serialize(appraisal)

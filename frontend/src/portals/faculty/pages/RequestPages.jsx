@@ -21,3 +21,32 @@ export function MyODCoff({refresh,changed}) {
   async function submit(e){e.preventDefault();setErr('');try{await api('/api/faculty/my-od-coff',{method:'POST',body:JSON.stringify(form)});setForm({...form,reason:''});changed(`${form.kind} request submitted to HOD.`)}catch(e){setErr(e.message)}}
   return <><Header title="My OD / C-Off" desc="Apply for On Duty or Compensatory Off and track approval progress."/><ErrorBanner error={err||error}/><div className="panel faculty-form-panel"><form className="form-grid" onSubmit={submit}><Field label="Request type"><select value={form.kind} onChange={e=>setForm({...form,kind:e.target.value})}><option>OD</option><option>C-OFF</option></select></Field><Field label={form.kind==='OD'?'OD date':'Earned duty date'}><input type="date" required value={form.date} onChange={e=>setForm({...form,date:e.target.value})}/></Field>{form.kind==='OD'?<Field label="Location"><input value={form.location} onChange={e=>setForm({...form,location:e.target.value})}/></Field>:<Field label="Days"><input type="number" min="0.5" step="0.5" value={form.days} onChange={e=>setForm({...form,days:e.target.value})}/></Field>}<Field label="Purpose / reason"><input required value={form.reason} onChange={e=>setForm({...form,reason:e.target.value})}/></Field><div className="span-two"><button className="primary-btn"><Send size={15}/> Submit request</button></div></form></div><h3 className="faculty-section-title">OD Requests</h3><Table columns={[{key:'od_date',label:'DATE'},{key:'location',label:'LOCATION'},{key:'purpose',label:'PURPOSE'},{key:'status',label:'STATUS',render:r=><Status value={r.status}/>}]} rows={data.od||[]}/><h3 className="faculty-section-title">C-Off Credit Requests</h3><Table columns={[{key:'earned_date',label:'WORKED ON'},{key:'days',label:'DAYS'},{key:'reason',label:'REASON'},{key:'status',label:'STATUS',render:r=><Status value={r.status}/>}]} rows={data.coff||[]}/></>;
 }
+
+
+export function MyAppraisal({refresh,changed}) {
+  const {data,error}=useResource('/api/faculty/my-appraisals',refresh);
+  const [err,setErr]=useState('');
+  async function submit(id) {
+    const value=window.prompt('Enter your self-appraisal rating from 1 to 5:','4');
+    if(value===null)return;
+    const rating=Number(value);
+    if(!Number.isFinite(rating)||rating<1||rating>5){setErr('Rating must be a number from 1 to 5.');return;}
+    try {
+      await api(`/api/faculty/my-appraisals/${id}/submit`,{method:'POST',body:JSON.stringify({self_rating:rating})});
+      changed('Self-appraisal submitted to HOD.');
+    } catch(e) {setErr(e.message);}
+  }
+  return <>
+    <Header title="My Appraisal" desc="Submit your self-appraisal. It will move to the HOD for Level 1 evaluation, then to the Principal for review."/>
+    <ErrorBanner error={err||error}/>
+    <Table columns={[
+      {key:'period',label:'APPRAISAL PERIOD'},
+      {key:'self_rating',label:'SELF RATING'},
+      {key:'hod_rating',label:'HOD RATING'},
+      {key:'principal_rating',label:'PRINCIPAL RATING'},
+      {key:'hr_rating',label:'HR RATING'},
+      {key:'status',label:'STATUS',render:r=><Status value={r.status}/>},
+      {key:'action',label:'ACTION',render:r=><button className="mark-present" disabled={!['Self Appraisal','Awaiting Self Appraisal'].includes(r.status)} onClick={()=>submit(r.id)}>Submit self-rating</button>}
+    ]} rows={data||[]}/>
+  </>;
+}

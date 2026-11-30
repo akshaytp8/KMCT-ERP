@@ -8,3 +8,6 @@ __pycache__/
 *.py[cod]
 dist/
 .DS_Store
+
+# Uploaded student documents (local development)
+backend/uploads/

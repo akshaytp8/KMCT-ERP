@@ -8,7 +8,7 @@ from sqlalchemy import inspect, text
 
 from .database import Base, engine, SessionLocal
 from .seed import seed_database
-from .routers import auth, super_admin, finance_admin, hr_admin, faculty, student
+from .routers import auth, super_admin, finance_admin, hr_admin, faculty, student, admin
 
 app = FastAPI(
     title="KMCT ERP API",
@@ -30,6 +30,7 @@ app.include_router(finance_admin.router)
 app.include_router(hr_admin.router)
 app.include_router(faculty.router)
 app.include_router(student.router)
+app.include_router(admin.router)
 
 
 @app.on_event("startup")

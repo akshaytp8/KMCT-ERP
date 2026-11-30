@@ -20,7 +20,7 @@ def login(payload: dict, db: Session = Depends(get_db)):
     if not user or not user.is_active or not verify_password(password, user.password_hash):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     role = db.get(models.Role, user.role_id) if user.role_id else None
-    if not role or role.key not in {"SUPERADMIN", "FINANCE_ADMIN", "HR_ADMIN", "FACULTY", "HOD", "PRINCIPAL", "STUDENT"}:
+    if not role or role.key not in {"SUPERADMIN", "FINANCE_ADMIN", "HR_ADMIN", "ADMIN", "FACULTY", "HOD", "PRINCIPAL", "STUDENT"}:
         raise HTTPException(status_code=403, detail="This account does not have access to an available portal")
     user.last_login = datetime.utcnow()
     write_audit(db, user, "LOGIN", "USER", user.id, {"username": user.username})

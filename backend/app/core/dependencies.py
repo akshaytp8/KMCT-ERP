@@ -50,7 +50,7 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User is inactive or unavailable")
     role = db.get(models.Role, user.role_id) if user.role_id else None
-    if not role or role.key not in {"SUPERADMIN", "FINANCE_ADMIN", "HR_ADMIN", "FACULTY", "HOD", "PRINCIPAL", "STUDENT"}:
+    if not role or role.key not in {"SUPERADMIN", "FINANCE_ADMIN", "HR_ADMIN", "ADMIN", "FACULTY", "HOD", "PRINCIPAL", "STUDENT"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Authorised portal access required")
     return user
 
@@ -107,7 +107,7 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User is inactive or unavailable")
     role = db.get(models.Role, user.role_id) if user.role_id else None
-    if not role or role.key not in {"SUPERADMIN", "FINANCE_ADMIN", "HR_ADMIN", "FACULTY", "HOD", "PRINCIPAL", "STUDENT"}:
+    if not role or role.key not in {"SUPERADMIN", "FINANCE_ADMIN", "HR_ADMIN", "ADMIN", "FACULTY", "HOD", "PRINCIPAL", "STUDENT"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Authorised portal access required")
     return user
 

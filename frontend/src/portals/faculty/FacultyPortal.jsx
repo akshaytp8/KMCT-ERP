@@ -11,7 +11,7 @@ import {
   Timetable, Classes, Students, StudentAttendance, Corrections, Assessments,
   LessonPlans, CalendarPage, LMSPage, FeedbackPage, NoticesPage
 } from './pages/AcademicPages';
-import { MyLeave, MyODCoff } from './pages/RequestPages';
+import { MyLeave, MyODCoff, MyAppraisal } from './pages/RequestPages';
 import { Approvals, EmployeesDirectory } from './pages/ApprovalsPages';
 import './faculty.css';
 
@@ -19,7 +19,7 @@ const FACULTY_NAV = [
   { title: 'OVERVIEW', items: [['dashboard','Dashboard',LayoutDashboard],['profile','My Profile',UserRound],['my-attendance','Faculty Attendance',Clock]] },
   { title: 'ACADEMIC', items: [['timetable','My Timetable',CalendarDays],['classes','My Classes',BookOpen],['students','Student List',Users],['student-attendance','Student Attendance Entry',ClipboardCheck],['corrections','Attendance Correction',FileCheck2],['assessments','Internal Assessment & Marks',GraduationCap],['lesson-plans','Lesson Plans',NotebookTabs],['calendar','Academic Calendar',CalendarCheck]] },
   { title: 'TEACHING RESOURCES', items: [['lms','LMS Materials & Assignments',Library],['feedback','Student Feedback',MessageSquare],['notices','Notices & Notifications',Bell]] },
-  { title: 'MY REQUESTS', items: [['leave','My Leave',CalendarClock],['od-coff','My OD / C-Off',ClipboardList]] },
+  { title: 'MY REQUESTS', items: [['leave','My Leave',CalendarClock],['od-coff','My OD / C-Off',ClipboardList],['my-appraisal','My Appraisal',FileCheck2]] },
 ];
 const APPROVER_NAV = [
   { title: 'OVERVIEW', items: [['dashboard','Dashboard',LayoutDashboard]] },
@@ -52,6 +52,7 @@ export default function FacultyPortal({user,onLogout}) {
   else if(active==='notices') content=<NoticesPage refresh={refresh}/>;
   else if(active==='leave') content=<MyLeave refresh={refresh} changed={changed}/>;
   else if(active==='od-coff') content=<MyODCoff refresh={refresh} changed={changed}/>;
+  else if(active==='my-appraisal') content=<MyAppraisal refresh={refresh} changed={changed}/>;
   else if(active==='approvals') content=<Approvals refresh={refresh} changed={changed} role={user.role}/>;
   else if(active==='employees') content=<EmployeesDirectory refresh={refresh}/>;
   return <div className="app-shell faculty-shell">
