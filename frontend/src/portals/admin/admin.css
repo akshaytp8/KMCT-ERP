@@ -61,3 +61,4 @@
 @media(max-width:1100px){.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-dashboard-grid{grid-template-columns:1fr}}
 @media(max-width:760px){.admin-form-grid{grid-template-columns:1fr}.admin-field.wide,.admin-form-actions{grid-column:auto}.admin-report-grid{grid-template-columns:1fr}.admin-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-quick-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.admin-stats{grid-template-columns:1fr 1fr}.admin-detail-grid{grid-template-columns:1fr}.admin-account-form{flex-direction:column}.admin-account-form input{width:100%}}
+

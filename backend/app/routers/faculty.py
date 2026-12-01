@@ -194,7 +194,7 @@ def get_student_attendance(class_id: int, attendance_date: date = date.today(),
         models.StudentClassAttendance.attendance_date == attendance_date)
     entries = {x.student_id: x for x in db.scalars(stmt).all()}
     return [{"student_id": s.id, "student_no": s.student_no, "full_name": s.full_name,
-             "status": entries[s.id].status if s.id in entries else "Not Marked",
+             "status": ("Present" if s.id not in entries or entries[s.id].status == "Not Marked" else entries[s.id].status),
              "note": entries[s.id].note if s.id in entries else None} for s in students]
 
 

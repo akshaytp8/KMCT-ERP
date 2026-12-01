@@ -13,7 +13,7 @@ export function Dashboard({user,refresh,go}) {
     ['Pending Leave Requests',d.pending_leaves,CalendarDays,'amber'],['Pending OD Requests',d.pending_od,BriefcaseIcon,'blue'],['Pending C-Off Requests',d.pending_coff,ClipboardCheck,'green']
   ];
   return <><Header title={isFaculty?'Faculty dashboard':`${roleLabel(user.role)} dashboard`} desc={isFaculty?'Your classes, students and academic work at a glance.':'Review institutional requests and complete your approval actions.'} action={isFaculty?<button className="primary-btn" onClick={()=>go('student-attendance')}><ClipboardCheck size={16}/> Mark attendance</button>:<button className="primary-btn" onClick={()=>go('approvals')}><ClipboardCheck size={16}/> Open approvals</button>}/>
-    <ErrorBanner error={error}/><div className="stats-grid faculty-stats">{cards.map(([label,value,Icon,color])=><div className="stat-card" key={label}><div className={`stat-icon ${color}`}><Icon size={18}/></div><div className="stat-label">{label}</div><div className="stat-value">{value??'—'}</div><div className="stat-hint">National College of Pharmacy</div></div>)}</div>
+    <ErrorBanner error={error}/><div className="stats-grid faculty-stats">{cards.map(([label,value,Icon,color])=><div className="stat-card" key={label}><div className={`stat-icon ${color}`}><Icon size={18}/></div><div className="stat-label">{label}</div><div className="stat-value">{value??'—'}</div><div className="stat-hint">{user?.institution_name||'Institution workspace'}</div></div>)}</div>
     {isFaculty?<div className="faculty-quick-grid">
       {[
         ['timetable','My timetable','Review the classes assigned to you.',CalendarDays],

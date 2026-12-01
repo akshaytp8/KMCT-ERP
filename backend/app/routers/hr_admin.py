@@ -1,5 +1,5 @@
 """HR Admin APIs: employees, attendance, leave approvals, OD, C-Off and appraisal."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -11,6 +11,12 @@ from ..database import get_db
 from ..core.dependencies import get_current_user, require_superadmin, serialize, write_audit, parse_value
 
 router = APIRouter()
+
+# Store punch times in India Standard Time (IST) independent of the Docker host timezone.
+IST = timezone(timedelta(hours=5, minutes=30))
+
+def india_now():
+    return datetime.now(IST).replace(tzinfo=None)
 
 # HR Admin endpoints
 def require_hr(user: models.User, db: Session):
@@ -26,7 +32,7 @@ def hr_dashboard(user: models.User = Depends(get_current_user), db: Session = De
     scope_leave = models.HRLeaveRequest.institution_id == user.institution_id if user.institution_id else models.HRLeaveRequest.id > 0
     return {
         "employees": db.scalar(select(func.count(models.Employee.id)).where(scope_emp, models.Employee.status == "Active")) or 0,
-        "present_today": db.scalar(select(func.count(models.HRAttendance.id)).where(scope_att, models.HRAttendance.attendance_date == date.today(), func.lower(models.HRAttendance.status) == "present")) or 0,
+        "present_today": db.scalar(select(func.count(models.HRAttendance.id)).where(scope_att, models.HRAttendance.attendance_date == india_now().date(), func.lower(models.HRAttendance.status) == "present")) or 0,
         "pending_leave_requests": db.scalar(select(func.count(models.HRLeaveRequest.id)).where(scope_leave, models.HRLeaveRequest.status.in_(["Pending L1", "Pending L2"]))) or 0,
         "pending_od": db.scalar(select(func.count(models.HRODRequest.id)).where(models.HRODRequest.institution_id == user.institution_id if user.institution_id else models.HRODRequest.id > 0, models.HRODRequest.status == "Pending")) or 0,
         "pending_coff": db.scalar(select(func.count(models.HRCOffCredit.id)).where(models.HRCOffCredit.institution_id == user.institution_id if user.institution_id else models.HRCOffCredit.id > 0, models.HRCOffCredit.status == "Pending")) or 0
@@ -37,14 +43,26 @@ def hr_employees(user: models.User = Depends(get_current_user), db: Session = De
     require_hr(user, db)
     stmt = select(models.Employee)
     if user.institution_id: stmt = stmt.where(models.Employee.institution_id == user.institution_id)
-    return [serialize(x) for x in db.scalars(stmt.order_by(models.Employee.employee_no)).all()]
+    output = []
+    for employee in db.scalars(stmt.order_by(models.Employee.employee_no)).all():
+        item = serialize(employee)
+        institution = db.get(models.Institution, employee.institution_id) if employee.institution_id else None
+        item["institution_name"] = institution.name if institution else "Unassigned institution"
+        item["institution_code"] = institution.code if institution else None
+        output.append(item)
+    return output
 
 @router.post("/api/hr/employees")
 def hr_employee_create(payload: dict, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     require_hr(user, db)
     if not payload.get("employee_no") or not payload.get("full_name"):
         raise HTTPException(422, "Employee code and full name are required")
-    obj = models.Employee(institution_id=user.institution_id or payload.get("institution_id"),
+    target_institution_id = user.institution_id or payload.get("institution_id")
+    if not target_institution_id or not db.get(models.Institution, int(target_institution_id)):
+        raise HTTPException(422, "Select a valid institution before creating an employee")
+    if user.institution_id and int(target_institution_id) != user.institution_id:
+        raise HTTPException(403, "You cannot create an employee under another institution")
+    obj = models.Employee(institution_id=int(target_institution_id),
         employee_no=payload["employee_no"], full_name=payload["full_name"],
         department=payload.get("department"), designation=payload.get("designation"),
         status=payload.get("status", "Active"))
@@ -64,19 +82,97 @@ def hr_employee_update(employee_id: int, payload: dict, user: models.User = Depe
     return serialize(obj)
 
 @router.get("/api/hr/attendance")
-def hr_attendance(attendance_date: date = date.today(), user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def hr_attendance(attendance_date: date | None = None, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     require_hr(user, db)
+    attendance_date = attendance_date or india_now().date()
     stmt = select(models.Employee)
     if user.institution_id: stmt = stmt.where(models.Employee.institution_id == user.institution_id)
     employees = db.scalars(stmt.order_by(models.Employee.employee_no)).all()
     a = select(models.HRAttendance).where(models.HRAttendance.attendance_date == attendance_date)
     if user.institution_id: a = a.where(models.HRAttendance.institution_id == user.institution_id)
     records = {x.employee_id:x for x in db.scalars(a).all()}
-    return [{"employee_id":e.id,"employee_no":e.employee_no,"full_name":e.full_name,"department":e.department,
-        "in_time":records[e.id].in_time if e.id in records else None,
-        "out_time":records[e.id].out_time if e.id in records else None,
-        "status":records[e.id].status if e.id in records else "Not Marked",
-        "attendance_id":records[e.id].id if e.id in records else None} for e in employees]
+    output = []
+    for employee in employees:
+        record = records.get(employee.id)
+        institution = db.get(models.Institution, employee.institution_id) if employee.institution_id else None
+        minutes = None
+        if record and record.in_time and record.out_time:
+            try:
+                def parse_clock(value):
+                    for clock_format in ("%H:%M:%S", "%H:%M"):
+                        try:
+                            return datetime.strptime(value, clock_format)
+                        except ValueError:
+                            pass
+                    raise ValueError("Unsupported attendance time format")
+                start = parse_clock(record.in_time)
+                finish = parse_clock(record.out_time)
+                minutes = max(int((finish - start).total_seconds() // 60), 0)
+            except ValueError:
+                minutes = None
+        output.append({"employee_id": employee.id, "employee_no": employee.employee_no,
+            "full_name": employee.full_name, "department": employee.department,
+            "institution_id": employee.institution_id,
+            "institution_name": institution.name if institution else "Unassigned institution",
+            "in_time": record.in_time if record else None,
+            "out_time": record.out_time if record else None,
+            "working_minutes": minutes,
+            "status": record.status if record else "Not Marked",
+            "attendance_id": record.id if record else None})
+    return output
+
+@router.post("/api/hr/attendance/punch-in")
+def hr_punch_in(payload: dict, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_hr(user, db)
+    employee = db.get(models.Employee, int(payload.get("employee_id", 0)))
+    if not employee or (user.institution_id and employee.institution_id != user.institution_id):
+        raise HTTPException(404, "Employee not found")
+    if employee.status != "Active":
+        raise HTTPException(409, "Only active employees can punch in")
+    now = india_now()
+    record = db.scalar(select(models.HRAttendance).where(
+        models.HRAttendance.employee_id == employee.id,
+        models.HRAttendance.attendance_date == now.date()))
+    if record and record.in_time:
+        raise HTTPException(409, "This employee has already punched in today")
+    if not record:
+        record = models.HRAttendance(institution_id=employee.institution_id,
+            employee_id=employee.id, attendance_date=now.date())
+        db.add(record)
+    record.in_time = now.strftime("%H:%M:%S")
+    record.out_time = None
+    record.status = "Present"
+    record.source = "Punch"
+    record.marked_by = user.id
+    db.flush()
+    write_audit(db, user, "PUNCH_IN", "HR_ATTENDANCE", record.id,
+        {"employee_id": employee.id, "in_time": record.in_time}, employee.institution_id)
+    db.commit(); db.refresh(record)
+    return serialize(record)
+
+@router.post("/api/hr/attendance/punch-out")
+def hr_punch_out(payload: dict, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    require_hr(user, db)
+    employee = db.get(models.Employee, int(payload.get("employee_id", 0)))
+    if not employee or (user.institution_id and employee.institution_id != user.institution_id):
+        raise HTTPException(404, "Employee not found")
+    now = india_now()
+    record = db.scalar(select(models.HRAttendance).where(
+        models.HRAttendance.employee_id == employee.id,
+        models.HRAttendance.attendance_date == now.date()))
+    if not record or not record.in_time:
+        raise HTTPException(409, "Punch in must be recorded before punch out")
+    if record.out_time:
+        raise HTTPException(409, "This employee has already punched out today")
+    record.out_time = now.strftime("%H:%M:%S")
+    record.status = "Present"
+    record.source = "Punch"
+    record.marked_by = user.id
+    db.flush()
+    write_audit(db, user, "PUNCH_OUT", "HR_ATTENDANCE", record.id,
+        {"employee_id": employee.id, "out_time": record.out_time}, employee.institution_id)
+    db.commit(); db.refresh(record)
+    return serialize(record)
 
 @router.post("/api/hr/attendance/mark")
 def hr_mark_attendance(payload: dict, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -132,12 +228,6 @@ def hr_leave_decision(request_id: int, payload: dict, user: models.User = Depend
     else: raise HTTPException(409,"Approval level is not currently available")
     write_audit(db,user,"LEAVE_"+decision.upper(),"HR_LEAVE",obj.id,{"level":level,"status":obj.status},obj.institution_id)
     db.commit(); db.refresh(obj); return serialize(obj)
-
-@router.get("/api/hr/audit-logs")
-def hr_audit_logs(user: models.User=Depends(get_current_user),db: Session=Depends(get_db)):
-    require_hr(user,db); stmt=select(models.AuditLog)
-    if user.institution_id: stmt=stmt.where(models.AuditLog.institution_id==user.institution_id)
-    return [serialize(x) for x in db.scalars(stmt.order_by(models.AuditLog.created_at.desc()).limit(300)).all()]
 
 HR_RESOURCES = {
  "leave-types": (models.HRLeaveType, ["name","annual_quota","is_paid","is_active"]),

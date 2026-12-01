@@ -77,6 +77,7 @@ def masters(user: models.User = Depends(get_current_user), db: Session = Depends
         stmt = institution_filter(stmt, model, user)
         return [serialize(x) for x in db.scalars(stmt.order_by(order)).all()]
     return {
+        "institutions": rows(models.Institution, models.Institution.name),
         "academic_years": rows(models.AcademicYear, models.AcademicYear.label),
         "courses": rows(models.Course, models.Course.name),
         "departments": rows(models.Department, models.Department.name),
@@ -104,6 +105,9 @@ def list_students(search: str | None = None, status: str | None = None,
     for student in rows:
         profile = db.scalar(select(models.AdminStudentProfile).where(models.AdminStudentProfile.student_id == student.id))
         item = serialize(student)
+        institution = db.get(models.Institution, student.institution_id) if student.institution_id else None
+        item["institution_name"] = institution.name if institution else "Unassigned institution"
+        item["institution_code"] = institution.code if institution else None
         item["profile"] = serialize(profile) if profile else None
         output.append(item)
     return output
@@ -115,15 +119,48 @@ def create_student(payload: dict, user: models.User = Depends(get_current_user),
     full_name = str(payload.get("full_name") or "").strip()
     if not student_no or not full_name:
         raise HTTPException(422, "Student number and full name are required")
+    target_institution_id = user.institution_id or payload.get("institution_id")
+    if not target_institution_id:
+        raise HTTPException(422, "Select an institution before creating a student")
+    if user.institution_id and payload.get("institution_id") not in (None, "", user.institution_id, str(user.institution_id)):
+        raise HTTPException(403, "You cannot create a student under another institution")
+    target_institution_id = int(target_institution_id)
+    if not db.get(models.Institution, target_institution_id):
+        raise HTTPException(404, "Institution not found")
     duplicate = db.scalar(select(models.Student).where(
         models.Student.student_no == student_no,
-        models.Student.institution_id == (user.institution_id or payload.get("institution_id"))))
+        models.Student.institution_id == target_institution_id))
     if duplicate:
         raise HTTPException(409, "A student with this student number already exists in the institution")
+
+    course_name = str(payload.get("course") or "").strip()
+    batch_label = str(payload.get("batch") or "").strip()
+    course_record = None
+    batch_record = None
+    if course_name:
+        course_record = db.scalar(select(models.Course).where(
+            models.Course.institution_id == target_institution_id,
+            models.Course.name == course_name,
+            models.Course.is_active.is_(True)))
+        if not course_record:
+            raise HTTPException(422, "Select a course configured for the chosen institution")
+    if batch_label:
+        batch_record = db.scalar(select(models.Batch).where(
+            models.Batch.institution_id == target_institution_id,
+            models.Batch.label == batch_label,
+            models.Batch.is_active.is_(True)))
+        if not batch_record:
+            raise HTTPException(422, "Select a batch configured for the chosen institution")
+        if batch_record.course_id:
+            if course_record and batch_record.course_id != course_record.id:
+                raise HTTPException(422, "The selected batch does not belong to the selected course")
+            if not course_record:
+                course_record = db.get(models.Course, batch_record.course_id)
+                course_name = course_record.name if course_record else course_name
     student = models.Student(
-        institution_id=user.institution_id or payload.get("institution_id"),
+        institution_id=target_institution_id,
         student_no=student_no, full_name=full_name,
-        course=payload.get("course") or None, batch=payload.get("batch") or None,
+        course=course_name or None, batch=batch_label or None,
         status=payload.get("status") or "Active",
     )
     db.add(student)
@@ -157,6 +194,28 @@ def update_student(student_id: int, payload: dict, user: models.User = Depends(g
     student = get_student(student_id, user, db)
     allowed = {"student_no","full_name","course","batch","status"}
     changes = {k: v for k,v in payload.items() if k in allowed}
+    if "course" in changes:
+        course_name = str(changes.get("course") or "").strip()
+        if course_name and not db.scalar(select(models.Course).where(
+            models.Course.institution_id == student.institution_id,
+            models.Course.name == course_name,
+            models.Course.is_active.is_(True))):
+            raise HTTPException(422, "Select a course configured for this student's institution")
+        changes["course"] = course_name or None
+    if "batch" in changes:
+        batch_label = str(changes.get("batch") or "").strip()
+        batch_record = db.scalar(select(models.Batch).where(
+            models.Batch.institution_id == student.institution_id,
+            models.Batch.label == batch_label,
+            models.Batch.is_active.is_(True))) if batch_label else None
+        if batch_label and not batch_record:
+            raise HTTPException(422, "Select a batch configured for this student's institution")
+        effective_course = changes.get("course", student.course)
+        if batch_record and batch_record.course_id:
+            batch_course = db.get(models.Course, batch_record.course_id)
+            if effective_course and batch_course and batch_course.name != effective_course:
+                raise HTTPException(422, "The selected batch does not belong to the selected course")
+        changes["batch"] = batch_label or None
     next_number = str(changes.get("student_no", student.student_no)).strip()
     duplicate = db.scalar(select(models.Student).where(
         models.Student.student_no == next_number,
@@ -187,17 +246,51 @@ def bulk_import(payload: dict, user: models.User = Depends(get_current_user), db
     rows = payload.get("rows")
     if not isinstance(rows, list) or not rows:
         raise HTTPException(422, "Provide a non-empty rows array")
+    target_institution_id = user.institution_id or payload.get("institution_id")
+    if not target_institution_id:
+        raise HTTPException(422, "Select an institution before importing students")
+    target_institution_id = int(target_institution_id)
+    if not db.get(models.Institution, target_institution_id):
+        raise HTTPException(404, "Institution not found")
+    if user.institution_id and target_institution_id != user.institution_id:
+        raise HTTPException(403, "You cannot import students into another institution")
     created, skipped = [], []
     for index, row in enumerate(rows, start=1):
         student_no = str(row.get("student_no") or "").strip()
         full_name = str(row.get("full_name") or "").strip()
         if not student_no or not full_name:
             skipped.append({"row": index, "reason": "Student number and full name are required"}); continue
-        exists = db.scalar(select(models.Student).where(models.Student.student_no == student_no))
+        exists = db.scalar(select(models.Student).where(
+            models.Student.student_no == student_no,
+            models.Student.institution_id == target_institution_id))
         if exists:
             skipped.append({"row": index, "student_no": student_no, "reason": "Student number already exists"}); continue
-        obj = models.Student(institution_id=user.institution_id or row.get("institution_id"),
-            student_no=student_no, full_name=full_name, course=row.get("course"), batch=row.get("batch"),
+        course_name = str(row.get("course") or "").strip()
+        batch_label = str(row.get("batch") or "").strip()
+        course_record = None
+        batch_record = None
+        if course_name:
+            course_record = db.scalar(select(models.Course).where(
+                models.Course.institution_id == target_institution_id,
+                models.Course.name == course_name,
+                models.Course.is_active.is_(True)))
+            if not course_record:
+                skipped.append({"row": index, "student_no": student_no, "reason": "Course is not configured for this institution"}); continue
+        if batch_label:
+            batch_record = db.scalar(select(models.Batch).where(
+                models.Batch.institution_id == target_institution_id,
+                models.Batch.label == batch_label,
+                models.Batch.is_active.is_(True)))
+            if not batch_record:
+                skipped.append({"row": index, "student_no": student_no, "reason": "Batch is not configured for this institution"}); continue
+            if batch_record.course_id:
+                if course_record and batch_record.course_id != course_record.id:
+                    skipped.append({"row": index, "student_no": student_no, "reason": "Batch does not belong to the selected course"}); continue
+                if not course_record:
+                    course_record = db.get(models.Course, batch_record.course_id)
+                    course_name = course_record.name if course_record else course_name
+        obj = models.Student(institution_id=target_institution_id,
+            student_no=student_no, full_name=full_name, course=course_name or None, batch=batch_label or None,
             status=row.get("status") or "Active")
         db.add(obj); db.flush(); created.append(obj.student_no)
     admin_audit(db, user, "STUDENT_BULK_IMPORT", "STUDENT", None, {"created": len(created), "skipped": len(skipped)})
@@ -393,11 +486,19 @@ def create_class(payload: dict, user: models.User = Depends(get_current_user), d
     required=["title","course","batch","semester","subject","weekday","start_time","end_time","faculty_user_id"]
     missing=[k for k in required if not str(payload.get(k) or "").strip()]
     if missing: raise HTTPException(422,"Missing fields: "+", ".join(missing))
+    target_institution_id = user.institution_id or payload.get("institution_id")
+    if not target_institution_id:
+        raise HTTPException(422, "Select an institution before creating a class")
+    target_institution_id = int(target_institution_id)
+    if not db.get(models.Institution, target_institution_id):
+        raise HTTPException(404, "Institution not found")
+    if user.institution_id and target_institution_id != user.institution_id:
+        raise HTTPException(403, "You cannot create a class for another institution")
     faculty=db.get(models.User,int(payload["faculty_user_id"]))
     faculty_role=db.get(models.Role,faculty.role_id) if faculty and faculty.role_id else None
-    if not faculty or not faculty.is_active or not faculty_role or faculty_role.key!="FACULTY" or (user.institution_id and faculty.institution_id!=user.institution_id):
+    if not faculty or not faculty.is_active or not faculty_role or faculty_role.key!="FACULTY" or faculty.institution_id!=target_institution_id:
         raise HTTPException(422,"Select an active Faculty account from this institution")
-    cls=models.FacultyClass(institution_id=user.institution_id or payload.get("institution_id"),
+    cls=models.FacultyClass(institution_id=target_institution_id,
         faculty_user_id=faculty.id,title=payload["title"],course=payload["course"],batch=payload["batch"],
         semester=payload["semester"],subject=payload["subject"],room=payload.get("room"),
         weekday=payload["weekday"],start_time=payload["start_time"],end_time=payload["end_time"],is_active=True)

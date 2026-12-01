@@ -100,7 +100,14 @@ def institution_reports(user: models.User = Depends(require_superadmin), db: Ses
 def list_resource(resource: str, user: models.User = Depends(require_superadmin), db: Session = Depends(get_db)):
     if resource in READ_ONLY:
         model = READ_ONLY[resource]
-        return [serialize(x) for x in db.scalars(select(model).order_by(model.id.desc()).limit(500)).all()]
+        output = []
+        for record in db.scalars(select(model).order_by(model.id.desc()).limit(500)).all():
+            item = serialize(record)
+            institution = db.get(models.Institution, record.institution_id) if getattr(record, "institution_id", None) else None
+            item["institution_name"] = institution.name if institution else "Unassigned institution"
+            item["institution_code"] = institution.code if institution else None
+            output.append(item)
+        return output
     if resource not in RESOURCES:
         raise HTTPException(status_code=404, detail="Unknown resource")
     model, _ = RESOURCES[resource]
@@ -108,6 +115,17 @@ def list_resource(resource: str, user: models.User = Depends(require_superadmin)
     output = []
     for record in records:
         item = serialize(record)
+        if getattr(record, "institution_id", None):
+            institution = db.get(models.Institution, record.institution_id)
+            item["institution_name"] = institution.name if institution else None
+            item["institution_code"] = institution.code if institution else None
+        if getattr(record, "course_id", None):
+            course = db.get(models.Course, record.course_id)
+            item["course_name"] = course.name if course else None
+            if course and not getattr(record, "institution_id", None):
+                institution = db.get(models.Institution, course.institution_id) if course.institution_id else None
+                item["institution_name"] = institution.name if institution else "Unassigned institution"
+                item["institution_code"] = institution.code if institution else None
         if isinstance(record, models.User):
             role = db.get(models.Role, record.role_id) if record.role_id else None
             item["role_name"] = role.name if role else "Unassigned"
@@ -131,6 +149,18 @@ def create_resource(resource: str, payload: dict, user: models.User = Depends(re
     data = {k: parse_value(model, k, v) for k, v in payload.items()
             if k in allowed and k != "password"
             and (v != "" or model.__table__.columns.get(k).nullable)}
+    if resource in {"academic-years", "courses", "departments", "batches"}:
+        institution_id = data.get("institution_id")
+        if not institution_id or not db.get(models.Institution, institution_id):
+            raise HTTPException(status_code=422, detail="Select a valid institution")
+    if resource == "batches":
+        course = db.get(models.Course, data.get("course_id")) if data.get("course_id") else None
+        if not course or course.institution_id != data.get("institution_id"):
+            raise HTTPException(status_code=422, detail="Select a course belonging to the chosen institution")
+    if resource == "semesters":
+        course = db.get(models.Course, data.get("course_id")) if data.get("course_id") else None
+        if not course:
+            raise HTTPException(status_code=422, detail="Select a valid course")
     if resource == "users":
         password = payload.get("password")
         if not password:
@@ -173,6 +203,20 @@ def update_resource(resource: str, record_id: int, payload: dict,
     if resource == "users" and payload.get("password"):
         record.password_hash = hash_password(str(payload["password"]))
     try:
+        if resource in {"academic-years", "courses", "departments", "batches"}:
+            institution_id = data.get("institution_id", getattr(record, "institution_id", None))
+            if not institution_id or not db.get(models.Institution, institution_id):
+                raise HTTPException(status_code=422, detail="Select a valid institution")
+        if resource == "batches":
+            course_id = data.get("course_id", record.course_id)
+            institution_id = data.get("institution_id", record.institution_id)
+            course = db.get(models.Course, course_id) if course_id else None
+            if not course or course.institution_id != institution_id:
+                raise HTTPException(status_code=422, detail="Select a course belonging to the chosen institution")
+        if resource == "semesters":
+            course_id = data.get("course_id", record.course_id)
+            if not course_id or not db.get(models.Course, course_id):
+                raise HTTPException(status_code=422, detail="Select a valid course")
         for key, value in data.items():
             setattr(record, key, value)
         db.flush()

@@ -20,6 +20,7 @@ def login(payload: dict, db: Session = Depends(get_db)):
     if not user or not user.is_active or not verify_password(password, user.password_hash):
         raise HTTPException(status_code=401, detail="Incorrect username or password")
     role = db.get(models.Role, user.role_id) if user.role_id else None
+    institution = db.get(models.Institution, user.institution_id) if user.institution_id else None
     if not role or role.key not in {"SUPERADMIN", "FINANCE_ADMIN", "HR_ADMIN", "ADMIN", "FACULTY", "HOD", "PRINCIPAL", "STUDENT"}:
         raise HTTPException(status_code=403, detail="This account does not have access to an available portal")
     user.last_login = datetime.utcnow()
@@ -27,13 +28,20 @@ def login(payload: dict, db: Session = Depends(get_db)):
     db.commit()
     return {"access_token": create_access_token(user.id, user.username, role.key), "token_type": "bearer",
             "user": {"id": user.id, "username": user.username, "full_name": user.full_name,
-                     "email": user.email, "role": role.key}}
+                     "email": user.email, "role": role.key,
+                     "institution_id": user.institution_id,
+                     "institution_name": institution.name if institution else None,
+                     "institution_code": institution.code if institution else None}}
 
 
 @router.get("/api/auth/me")
 def me(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     role = db.get(models.Role, user.role_id) if user.role_id else None
+    institution = db.get(models.Institution, user.institution_id) if user.institution_id else None
     return {"id": user.id, "username": user.username, "full_name": user.full_name,
-            "email": user.email, "role": role.key if role else None}
+            "email": user.email, "role": role.key if role else None,
+            "institution_id": user.institution_id,
+            "institution_name": institution.name if institution else None,
+            "institution_code": institution.code if institution else None}
 
 

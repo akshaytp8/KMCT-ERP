@@ -182,3 +182,7 @@ npm run dev
 ```
 
 Set `DATABASE_URL`, `JWT_SECRET`, document storage path and role passwords in the environment first. The frontend API base defaults to `http://localhost:8000`; set `VITE_API_BASE_URL` when the API is hosted elsewhere.
+
+## Latest implementation update
+
+This project copy includes institution-aware master and transaction entry, HR Punch In / Punch Out attendance, default-Present faculty attendance, removal of the HR Audit Logs screen, and selective duplicate actions for repeatable master records. Super Admin is the only role that manages institutions and courses. See [`BUILD_NOTES.md`](BUILD_NOTES.md) for the complete change list, validation performed and deployment notes.

@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
-import {Activity,AlertCircle,CalendarDays,Check,ChevronRight,Clock,FileText,LayoutDashboard,LogOut,Menu,Plus,Search,ShieldCheck,Users,UserRound,BriefcaseBusiness,ClipboardCheck,X,CheckCircle2} from 'lucide-react';
+import {AlertCircle,CalendarDays,Check,ChevronRight,Clock,FileText,LayoutDashboard,LogOut,Menu,Plus,Search,ShieldCheck,Users,BriefcaseBusiness,ClipboardCheck,X,CheckCircle2,Building2} from 'lucide-react';
 import {api,clearToken} from '../../shared/api/client';
 
 const NAV=[
@@ -7,10 +7,11 @@ const NAV=[
  {title:'EMPLOYEE MANAGEMENT',items:[['employees','Employees',Users]]},
  {title:'TIME & ATTENDANCE',items:[['attendance','Attendance',Clock]]},
  {title:'REQUESTS & APPROVALS',items:[['leave','Leave Requests',CalendarDays],['od','OD / C-Off',ClipboardCheck],['appraisals','Employee Appraisals',FileText]]},
- {title:'MONITORING',items:[['audit','Audit Logs',FileText]]}
 ];
 const money=n=>new Intl.NumberFormat('en-IN').format(Number(n||0));
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const timeLabel=value=>value?new Date(`2000-01-01T${value}`).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}):'—';
+const durationLabel=minutes=>minutes==null?'—':`${Math.floor(minutes/60)}h ${minutes%60}m`;
 function Status({value}){let v=String(value||'Pending');let cls=v.toLowerCase().includes('approved')||v==='Present'?'good':v==='Absent'||v==='Rejected'?'bad':v==='Not Marked'?'warn':'info';return <span className={`hr-status ${cls}`}>{v}</span>}
 function Header({title,desc,action}){return <div className="page-header"><div><div className="eyebrow">KMCT ERP · HR ADMIN</div><h1>{title}</h1><p>{desc}</p></div>{action}</div>}
 function Table({columns,rows,empty='No records found'}){return <div className="panel"><div className="table-scroll"><table><thead><tr>{columns.map(c=><th key={c.key}>{c.label}</th>)}</tr></thead><tbody>{rows.length?rows.map((r,i)=><tr key={r.id||r.employee_id||i}>{columns.map(c=><td key={c.key}>{c.render?c.render(r):r[c.key]??'—'}</td>)}</tr>):<tr><td colSpan={columns.length}><div className="empty-state">{empty}</div></td></tr>}</tbody></table></div></div>}
@@ -21,47 +22,47 @@ export default function HRPortal({user,onLogout}){
  useEffect(()=>{if(!toast)return;let t=setTimeout(()=>setToast(''),3000);return()=>clearTimeout(t)},[toast]);
  const title=NAV.flatMap(g=>g.items).find(x=>x[0]===active)?.[1]||'Dashboard';
  return <div className="app-shell">
-  <aside className={`sidebar ${menuOpen?'open':''}`}><div className="brand"><div className="brand-mark">KMCT <span>ERP</span></div><div className="brand-sub">National College of Pharmacy</div><button className="mobile-close" onClick={()=>setMenuOpen(false)}><X size={18}/></button></div>
-   <div className="institution-chip"><span className="institution-dot"/><span><b>National College of Pharmacy</b><small>HR workspace</small></span></div>
+  <aside className={`sidebar ${menuOpen?'open':''}`}><div className="brand"><div className="brand-mark">KMCT <span>ERP</span></div><div className="brand-sub">{user?.institution_name||'Institution workspace'}</div><button className="mobile-close" onClick={()=>setMenuOpen(false)}><X size={18}/></button></div>
+   <div className="institution-chip"><span className="institution-dot"/><span><b>{user?.institution_name||'Institution not assigned'}</b><small>HR workspace</small></span></div>
    <nav className="nav-list">{NAV.map(g=><div className="nav-group" key={g.title}><div className="nav-heading">{g.title}</div>{g.items.map(([id,label,Icon])=><button key={id} className={`nav-item ${active===id?'active':''}`} onClick={()=>{setActive(id);setMenuOpen(false)}}><Icon size={17}/><span>{label}</span>{active===id&&<span className="active-indicator"/>}</button>)}</div>)}</nav>
    <div className="sidebar-bottom"><div className="secure-note"><ShieldCheck size={15}/><span>Secure HR session</span></div><div className="profile-row"><div className="avatar">{(user?.full_name||'H')[0]}</div><div className="profile-copy"><b>{user?.full_name||'HR Admin'}</b><small>HR ADMIN</small></div><button className="icon-btn logout-btn" onClick={onLogout} title="Sign out"><LogOut size={17}/></button></div></div>
   </aside>
   {menuOpen&&<button className="sidebar-backdrop" onClick={()=>setMenuOpen(false)} aria-label="Close menu"/>}
-  <main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={()=>setMenuOpen(true)}><Menu size={20}/></button><div className="breadcrumb">KMCT ERP <ChevronRight size={14}/><b>{title}</b></div></div><div className="topbar-right"><span className="topbar-institution">{user?.full_name||'HR Admin'} <span className="topbar-sep">·</span> HR <span className="topbar-sep">·</span> National College of Pharmacy</span><div className="top-avatar">{(user?.full_name||'H')[0]}</div></div></header>
+  <main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={()=>setMenuOpen(true)}><Menu size={20}/></button><div className="breadcrumb">KMCT ERP <ChevronRight size={14}/><b>{title}</b></div></div><div className="topbar-right"><span className="topbar-institution">{user?.full_name||'HR Admin'} <span className="topbar-sep">·</span> HR <span className="topbar-sep">·</span> {user?.institution_name||'Institution not assigned'}</span><div className="top-avatar">{(user?.full_name||'H')[0]}</div></div></header>
    <div className="page-wrap">
-    {active==='dashboard'?<Dashboard refresh={refresh} go={setActive}/>:active==='employees'?<Employees refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='attendance'?<Attendance date={date} setDate={setDate} refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='leave'?<Leave refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='od'?<ODCoff refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='appraisals'?<Appraisals refresh={refresh} changed={m=>{reload();setToast(m)}}/>:<Audit refresh={refresh}/>}
+    {active==='dashboard'?<Dashboard refresh={refresh} go={setActive} institutionName={user?.institution_name}/>:active==='employees'?<Employees refresh={refresh} changed={m=>{reload();setToast(m)}} institutionName={user?.institution_name}/>:active==='attendance'?<Attendance date={date} setDate={setDate} refresh={refresh} changed={m=>{reload();setToast(m)}} today={today()}/>:active==='leave'?<Leave refresh={refresh} changed={m=>{reload();setToast(m)}}/>:active==='od'?<ODCoff refresh={refresh} changed={m=>{reload();setToast(m)}}/>:<Appraisals refresh={refresh} changed={m=>{reload();setToast(m)}}/>}
     <footer className="page-footer">© {new Date().getFullYear()} KMCT ERP <span>·</span> HR Admin Portal <span className="footer-status"><i/> HR workspace</span></footer>
    </div>
   </main>{toast&&<div className="toast"><Check size={17}/>{toast}</div>}
  </div>
 }
-function Dashboard({refresh,go}){
+function Dashboard({refresh,go,institutionName}){
  const [d,setD]=useState(null),[err,setErr]=useState('');
  useEffect(()=>{api('/api/hr/dashboard').then(setD).catch(e=>setErr(e.message))},[refresh]);
  const cards=d?[['Employees',d.employees,Users,'blue'],['Present Today',d.present_today,CheckCircle2,'green'],['Pending Leave Requests',d.pending_leave_requests,CalendarDays,'amber']]:[];
  return <><Header title="HR dashboard" desc="Employee and attendance management." action={<button className="secondary-btn" onClick={()=>go('attendance')}><Clock size={16}/> Mark attendance</button>}/>
  {err&&<div className="banner error-banner"><AlertCircle size={16}/>{err}</div>}
- <div className="stats-grid hr-stats">{cards.map(([n,v,I,c])=><div className="stat-card" key={n}><div className={`stat-icon ${c}`}><I size={18}/></div><div className="stat-label">{n}</div><div className="stat-value">{money(v)}</div><div className="stat-hint">National College of Pharmacy</div></div>)}</div>
+ <div className="stats-grid hr-stats">{cards.map(([n,v,I,c])=><div className="stat-card" key={n}><div className={`stat-icon ${c}`}><I size={18}/></div><div className="stat-label">{n}</div><div className="stat-value">{money(v)}</div><div className="stat-hint">{institutionName||'All institutions'}</div></div>)}</div>
  <div className="hr-quick-grid"><button className="panel hr-quick" onClick={()=>go('employees')}><Users/><b>Employee management</b><span>Employee master, profiles and department records</span><ChevronRight/></button><button className="panel hr-quick" onClick={()=>go('leave')}><CalendarDays/><b>Leave approvals</b><span>Two-level HOD and Principal approval workflow</span><ChevronRight/></button><button className="panel hr-quick" onClick={()=>go('od')}><BriefcaseBusiness/><b>OD / C-Off</b><span>Official duty and compensatory off records</span><ChevronRight/></button></div>
  </>;
 }
-function Employees({refresh,changed}){
+function Employees({refresh,changed,institutionName}){
  const [rows,setRows]=useState([]),[q,setQ]=useState(''),[show,setShow]=useState(false),[form,setForm]=useState({employee_no:'',full_name:'',department:'',designation:'',status:'Active'}),[err,setErr]=useState('');
  useEffect(()=>{api('/api/hr/employees').then(setRows).catch(e=>setErr(e.message))},[refresh]);
  const filtered=rows.filter(x=>(x.full_name+' '+x.employee_no+' '+(x.department||'')).toLowerCase().includes(q.toLowerCase()));
  async function save(e){e.preventDefault();try{await api('/api/hr/employees',{method:'POST',body:JSON.stringify(form)});setShow(false);setForm({employee_no:'',full_name:'',department:'',designation:'',status:'Active'});changed('Employee created successfully')}catch(e){setErr(e.message)}}
  return <><Header title="Employee management" desc="Maintain employee master records, departments and designations." action={<button className="primary-btn" onClick={()=>setShow(true)}><Plus size={16}/> Add employee</button>}/>
  <div className="toolbar"><div className="searchbox"><Search size={16}/><input placeholder="Search employee, code or department" value={q} onChange={e=>setQ(e.target.value)}/></div><span className="panel-chip">{rows.length} employees</span></div>{err&&<div className="banner error-banner">{err}</div>}
- <Table columns={[{key:'employee_no',label:'EMPLOYEE CODE'},{key:'full_name',label:'EMPLOYEE'},{key:'department',label:'DEPARTMENT'},{key:'designation',label:'DESIGNATION'},{key:'status',label:'STATUS',render:r=><Status value={r.status}/>}]} rows={filtered}/>
- {show&&<Modal title="Add employee" close={()=>setShow(false)}><form className="hr-form" onSubmit={save}>{[['employee_no','Employee code'],['full_name','Full name'],['department','Department'],['designation','Designation']].map(([k,l])=><label key={k}>{l}<input required={['employee_no','full_name'].includes(k)} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})}/></label>)}<label>Status<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Active</option><option>Inactive</option></select></label><button className="primary-btn full">Save employee</button></form></Modal>}
+ <Table columns={[{key:'employee_no',label:'EMPLOYEE CODE'},{key:'full_name',label:'EMPLOYEE'},{key:'institution_name',label:'INSTITUTION'},{key:'department',label:'DEPARTMENT'},{key:'designation',label:'DESIGNATION'},{key:'status',label:'STATUS',render:r=><Status value={r.status}/>}]} rows={filtered}/>
+ {show&&<Modal title="Add employee" close={()=>setShow(false)}><form className="hr-form" onSubmit={save}><label>Institution<input value={institutionName||'Institution not assigned'} readOnly/></label>{[['employee_no','Employee code'],['full_name','Full name'],['department','Department'],['designation','Designation']].map(([k,l])=><label key={k}>{l}<input required={['employee_no','full_name'].includes(k)} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})}/></label>)}<label>Status<select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}><option>Active</option><option>Inactive</option></select></label><button className="primary-btn full">Save employee</button></form></Modal>}
  </>;
 }
-function Attendance({date,setDate,refresh,changed}){
- const [rows,setRows]=useState([]),[err,setErr]=useState('');
+function Attendance({date,setDate,refresh,changed,today}){
+ const [rows,setRows]=useState([]),[err,setErr]=useState(''),[busy,setBusy]=useState('');
  useEffect(()=>{api('/api/hr/attendance?attendance_date='+date).then(setRows).catch(e=>setErr(e.message))},[date,refresh]);
- async function mark(r,status){try{await api('/api/hr/attendance/mark',{method:'POST',body:JSON.stringify({employee_id:r.employee_id,attendance_date:date,status,in_time:r.in_time||null,out_time:r.out_time||null})});changed(`${r.full_name}: ${status}`)}catch(e){setErr(e.message)}}
- return <><Header title="Daily attendance" desc="Mark present or absent per employee for any date." action={<label className="date-field">Attendance date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>}/>{err&&<div className="banner error-banner">{err}</div>}
- <Table columns={[{key:'employee_no',label:'CODE'},{key:'full_name',label:'EMPLOYEE'},{key:'in_time',label:'IN'},{key:'out_time',label:'OUT'},{key:'status',label:'STATUS',render:r=><Status value={r.status}/>},{key:'mark',label:'MARK',render:r=><div className="mark-actions"><button className="mark-present" onClick={()=>mark(r,'Present')}>Present</button><button className="mark-absent" onClick={()=>mark(r,'Absent')}>Absent</button></div>}]} rows={rows} empty="No employees have been added yet. Add employees first."/>
+ async function punch(r,action){setBusy(`${r.employee_id}-${action}`);setErr('');try{await api(`/api/hr/attendance/${action}`,{method:'POST',body:JSON.stringify({employee_id:r.employee_id})});changed(`${r.full_name}: ${action==='punch-in'?'Punch in recorded':'Punch out recorded'}`)}catch(e){setErr(e.message)}finally{setBusy('')}}
+ return <><Header title="Employee Punch In / Punch Out" desc="Record employees’ arrival and departure times. Punch actions are available for today only." action={<label className="date-field">Attendance date<input type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>}/>{err&&<div className="banner error-banner">{err}</div>}
+ <Table columns={[{key:'employee_no',label:'CODE'},{key:'full_name',label:'EMPLOYEE'},{key:'institution_name',label:'INSTITUTION'},{key:'in_time',label:'PUNCH IN',render:r=>timeLabel(r.in_time)},{key:'out_time',label:'PUNCH OUT',render:r=>timeLabel(r.out_time)},{key:'working_minutes',label:'WORKING HOURS',render:r=>durationLabel(r.working_minutes)},{key:'status',label:'STATUS',render:r=><Status value={r.out_time?'Completed':r.in_time?'Punched In':r.status}/>},{key:'actions',label:'ACTION',render:r=>date!==today?<span className="muted">View only</span>:r.out_time?<span className="hr-status good">Completed</span>:!r.in_time?<button className="mark-present" disabled={!!busy} onClick={()=>punch(r,'punch-in')}>{busy===`${r.employee_id}-punch-in`?'Saving…':'Punch In'}</button>:<button className="mark-absent" disabled={!!busy} onClick={()=>punch(r,'punch-out')}>{busy===`${r.employee_id}-punch-out`?'Saving…':'Punch Out'}</button>}]} rows={rows} empty="No active employees found. Add employees first."/>
  </>;
 }
 function Leave({refresh,changed}){
@@ -80,7 +81,6 @@ function ODCoff({refresh,changed}){
  <Table columns={[...cols,{key:'status',label:'STATUS',render:r=><Status value={r.status}/>}]} rows={rows} empty="No requests found."/>
  </>;
 }
-function Audit({refresh}){const [rows,setRows]=useState([]),[err,setErr]=useState('');useEffect(()=>{api('/api/hr/audit-logs').then(setRows).catch(e=>setErr(e.message))},[refresh]);return <><Header title="HR audit logs" desc="Track employee, attendance and approval actions with actor and timestamp."/>{err&&<div className="banner error-banner">{err}</div>}<Table columns={[{key:'created_at',label:'TIME'},{key:'actor_name',label:'USER'},{key:'action',label:'ACTION'},{key:'entity',label:'ENTITY'},{key:'details',label:'DETAIL',render:r=>JSON.stringify(r.details||{})}]} rows={rows}/></>}
 function Modal({title,close,children}){return <div className="hr-modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&close()}><div className="hr-modal"><div className="hr-modal-head"><b>{title}</b><button className="icon-btn" onClick={close}><X size={18}/></button></div>{children}</div></div>}
 
 

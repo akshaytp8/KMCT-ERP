@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from ..database import get_db
-from ..core.dependencies import get_current_user, require_superadmin, serialize, write_audit, parse_value
+from ..core.dependencies import get_current_user, serialize, write_audit, parse_value
 
 router = APIRouter()
 
@@ -34,7 +34,8 @@ def finance_actor(user: models.User, db: Session):
 @router.get("/api/finance/dashboard")
 def finance_dashboard(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     finance_actor(user, db)
-    inst_filter = user.institution_id
+    # Finance Admin is a central team serving every institution.
+    inst_filter = None
     billed_stmt = select(func.coalesce(func.sum(models.FeeAssignment.amount), 0))
     collected_stmt = select(func.coalesce(func.sum(models.Payment.amount), 0)).where(models.Payment.status == "Success")
     students_stmt = select(func.count(models.Student.id))
@@ -64,7 +65,6 @@ def finance_dashboard(user: models.User = Depends(get_current_user), db: Session
 @router.get("/api/finance/courses")
 def finance_courses(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     finance_actor(user, db); stmt=select(models.Course)
-    if user.institution_id: stmt=stmt.where(models.Course.institution_id==user.institution_id)
     return [serialize(x) for x in db.scalars(stmt.order_by(models.Course.name)).all()]
 
 
@@ -74,8 +74,22 @@ def finance_academic_masters(user: models.User = Depends(get_current_user), db: 
     result={}
     for key, model in [("institutions",models.Institution),("academic_years",models.AcademicYear),("courses",models.Course),("batches",models.Batch),("semesters",models.Semester)]:
         stmt=select(model)
-        if user.institution_id and hasattr(model,"institution_id"): stmt=stmt.where(model.institution_id==user.institution_id)
-        result[key]=[serialize(x) for x in db.scalars(stmt.order_by(model.id)).all()]
+        rows=[]
+        for record in db.scalars(stmt.order_by(model.id)).all():
+            item=serialize(record)
+            institution_id=getattr(record,"institution_id",None)
+            course_id=getattr(record,"course_id",None)
+            if course_id:
+                course=db.get(models.Course,course_id)
+                item["course_name"]=course.name if course else None
+                if not institution_id and course:
+                    institution_id=course.institution_id
+            if institution_id:
+                institution=db.get(models.Institution,institution_id)
+                item["institution_name"]=institution.name if institution else None
+                item["institution_code"]=institution.code if institution else None
+            rows.append(item)
+        result[key]=rows
     return result
 
 
@@ -84,7 +98,7 @@ def finance_create_assignment(payload: dict, user: models.User = Depends(get_cur
     finance_actor(user, db)
     student_id=int(payload.get("student_id") or 0); amount=float(payload.get("amount") or 0)
     student=db.get(models.Student,student_id)
-    if not student or (user.institution_id and student.institution_id!=user.institution_id): raise HTTPException(404,"Student not found")
+    if not student: raise HTTPException(404,"Student not found")
     if amount<=0: raise HTTPException(422,"Amount must be greater than zero")
     due_date=parse_value(models.FeeAssignment,"due_date",payload.get("due_date"))
     fee_head_id=int(payload.get("fee_head_id") or 0) or None
@@ -104,15 +118,21 @@ def finance_create_assignment(payload: dict, user: models.User = Depends(get_cur
 @router.get("/api/finance/students")
 def finance_students(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     finance_actor(user, db); stmt=select(models.Student)
-    if user.institution_id: stmt=stmt.where(models.Student.institution_id==user.institution_id)
-    return [serialize(x) for x in db.scalars(stmt.order_by(models.Student.full_name)).all()]
+    result = []
+    for student in db.scalars(stmt.order_by(models.Student.full_name)).all():
+        row = serialize(student)
+        institution = db.get(models.Institution, student.institution_id) if student.institution_id else None
+        row["institution_name"] = institution.name if institution else "Unassigned institution"
+        row["institution_code"] = institution.code if institution else None
+        result.append(row)
+    return result
 
 
 @router.post("/api/finance/fee-structures/{structure_id}/assign")
 def assign_fee_structure(structure_id: int, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     finance_actor(user, db)
     structure=db.get(models.FeeStructure,structure_id)
-    if not structure or (user.institution_id and structure.institution_id != user.institution_id):
+    if not structure:
         raise HTTPException(404,"Fee structure not found")
     course=db.get(models.Course,structure.course_id) if structure.course_id else None
     stmt=select(models.Student).where(models.Student.institution_id==structure.institution_id)
@@ -135,28 +155,27 @@ def assign_fee_structure(structure_id: int, user: models.User = Depends(get_curr
 @router.get("/api/finance/ledger")
 def finance_ledger(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     finance_actor(user, db)
-    stmt=select(models.FeeAssignment, models.Student).join(models.Student, models.Student.id==models.FeeAssignment.student_id, isouter=True)
-    if user.institution_id: stmt=stmt.where(models.FeeAssignment.institution_id==user.institution_id)
+    stmt=(select(models.FeeAssignment, models.Student, models.Institution)
+          .join(models.Student, models.Student.id==models.FeeAssignment.student_id, isouter=True)
+          .join(models.Institution, models.Institution.id==models.FeeAssignment.institution_id, isouter=True))
     return [{"id":a.id,"student_id":a.student_id,"student_no":st.student_no if st else "—",
-             "student_name":st.full_name if st else "Unmapped student","amount":a.amount,"status":a.status,
+             "student_name":st.full_name if st else "Unmapped student",
+             "institution_name":inst.name if inst else "Unassigned institution",
+             "amount":a.amount,"status":a.status,
              "due_date":a.due_date.isoformat() if a.due_date else None}
-            for a,st in db.execute(stmt.order_by(models.FeeAssignment.id.desc())).all()]
+            for a,st,inst in db.execute(stmt.order_by(models.FeeAssignment.id.desc())).all()]
 
 
 @router.get("/api/finance/collection-report")
 def finance_collection_report(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    finance_actor(user, db); stmt=select(models.Payment, models.Student).join(models.Student, models.Student.id==models.Payment.student_id, isouter=True)
-    if user.institution_id: stmt=stmt.where(models.Payment.institution_id==user.institution_id)
+    finance_actor(user, db)
+    stmt=(select(models.Payment, models.Student, models.Institution)
+          .join(models.Student, models.Student.id==models.Payment.student_id, isouter=True)
+          .join(models.Institution, models.Institution.id==models.Payment.institution_id, isouter=True))
     return [{"id":p.id,"student_no":st.student_no if st else "—","student_name":st.full_name if st else "—",
+             "institution_name":inst.name if inst else "Unassigned institution",
              "amount":p.amount,"status":p.status,"paid_at":p.paid_at.isoformat() if p.paid_at else None}
-            for p,st in db.execute(stmt.order_by(models.Payment.paid_at.desc())).all()]
-
-
-@router.get("/api/finance/audit-logs")
-def finance_audit_logs(limit: int = 200, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    finance_actor(user, db); stmt=select(models.AuditLog)
-    if user.institution_id: stmt=stmt.where(models.AuditLog.institution_id==user.institution_id)
-    return [serialize(x) for x in db.scalars(stmt.order_by(models.AuditLog.created_at.desc()).limit(min(limit,500))).all()]
+            for p,st,inst in db.execute(stmt.order_by(models.Payment.paid_at.desc())).all()]
 
 
 @router.get("/api/finance/{resource}")
@@ -164,19 +183,59 @@ def finance_list(resource: str, user: models.User = Depends(get_current_user), d
     finance_actor(user, db)
     if resource not in FINANCE_RESOURCES: raise HTTPException(404, "Unknown finance resource")
     model, fields=FINANCE_RESOURCES[resource]; stmt=select(model)
-    if user.institution_id and "institution_id" in fields: stmt=stmt.where(model.institution_id==user.institution_id)
-    return [serialize(x) for x in db.scalars(stmt.order_by(model.id.desc())).all()]
+    output = []
+    for record in db.scalars(stmt.order_by(model.id.desc())).all():
+        item = serialize(record)
+        institution_id = getattr(record, "institution_id", None)
+        if institution_id:
+            institution = db.get(models.Institution, institution_id)
+            item["institution_name"] = institution.name if institution else None
+            item["institution_code"] = institution.code if institution else None
+        if resource == "installments":
+            structure = db.get(models.FeeStructure, record.fee_structure_id)
+            item["institution_id"] = structure.institution_id if structure else None
+            institution = db.get(models.Institution, structure.institution_id) if structure and structure.institution_id else None
+            item["institution_name"] = institution.name if institution else None
+            item["fee_structure_label"] = f"{institution.name if institution else 'Institution'} · {structure.academic_year or 'Fee structure'} · {structure.amount}" if structure else None
+        output.append(item)
+    return output
 
 
 @router.post("/api/finance/{resource}")
 def finance_create(resource: str, payload: dict, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     finance_actor(user, db)
     if resource not in FINANCE_RESOURCES: raise HTTPException(404, "Unknown finance resource")
-    model, fields=FINANCE_RESOURCES[resource]; data={k:parse_value(model,k,v) for k,v in payload.items() if k in fields}
-    if user.institution_id and "institution_id" in fields: data["institution_id"]=user.institution_id
+    model, fields=FINANCE_RESOURCES[resource]
+    data={k:parse_value(model,k,v) for k,v in payload.items() if k in fields}
+    target_institution_id = payload.get("institution_id")
+    if "institution_id" in fields:
+        if not target_institution_id:
+            raise HTTPException(422, "Select an institution before creating this record")
+        target_institution_id = int(target_institution_id)
+        if not db.get(models.Institution, target_institution_id):
+            raise HTTPException(404, "Institution not found")
+        data["institution_id"] = target_institution_id
+    if resource == "fee-heads" and data.get("category_id"):
+        category = db.get(models.FeeCategory, data["category_id"])
+        if not category or category.institution_id != target_institution_id:
+            raise HTTPException(422, "The selected fee category belongs to another institution")
+    if resource == "fee-structures":
+        course = db.get(models.Course, data.get("course_id")) if data.get("course_id") else None
+        head = db.get(models.FeeHead, data.get("fee_head_id")) if data.get("fee_head_id") else None
+        if not target_institution_id:
+            raise HTTPException(422, "Select an institution for this fee structure")
+        if course and course.institution_id != target_institution_id:
+            raise HTTPException(422, "The selected course belongs to another institution")
+        if head and head.institution_id != target_institution_id:
+            raise HTTPException(422, "The selected fee head belongs to another institution")
+    if resource == "installments":
+        structure = db.get(models.FeeStructure, data.get("fee_structure_id")) if data.get("fee_structure_id") else None
+        if not structure:
+            raise HTTPException(404, "Select a valid fee structure")
+        target_institution_id = structure.institution_id
     obj=model(**data); db.add(obj)
     try:
-        db.flush(); write_audit(db,user,"CREATE",resource.upper(),obj.id,data,user.institution_id); db.commit(); db.refresh(obj)
+        db.flush(); write_audit(db,user,"CREATE",resource.upper(),obj.id,data,target_institution_id); db.commit(); db.refresh(obj)
     except IntegrityError:
         db.rollback(); raise HTTPException(409,"Record conflicts with existing data or a required relationship is missing")
     return serialize(obj)
@@ -187,10 +246,30 @@ def finance_update(resource: str, record_id: int, payload: dict, user: models.Us
     finance_actor(user, db)
     if resource not in FINANCE_RESOURCES: raise HTTPException(404, "Unknown finance resource")
     model, fields=FINANCE_RESOURCES[resource]; obj=db.get(model,record_id)
-    if not obj or (user.institution_id and getattr(obj,"institution_id",user.institution_id)!=user.institution_id): raise HTTPException(404,"Record not found")
+    if not obj: raise HTTPException(404,"Record not found")
     changes={k:parse_value(model,k,v) for k,v in payload.items() if k in fields}
+    target_institution_id = changes.get("institution_id", getattr(obj, "institution_id", None))
+    if resource == "fee-heads" and changes.get("category_id", obj.category_id):
+        category = db.get(models.FeeCategory, changes.get("category_id", obj.category_id))
+        if not category or category.institution_id != target_institution_id:
+            raise HTTPException(422, "The selected fee category belongs to another institution")
+    if resource == "fee-structures":
+        course_id = changes.get("course_id", obj.course_id)
+        head_id = changes.get("fee_head_id", obj.fee_head_id)
+        course = db.get(models.Course, course_id) if course_id else None
+        head = db.get(models.FeeHead, head_id) if head_id else None
+        if course and course.institution_id != target_institution_id:
+            raise HTTPException(422, "The selected course belongs to another institution")
+        if head and head.institution_id != target_institution_id:
+            raise HTTPException(422, "The selected fee head belongs to another institution")
+    if resource == "installments":
+        structure_id = changes.get("fee_structure_id", obj.fee_structure_id)
+        structure = db.get(models.FeeStructure, structure_id)
+        if not structure:
+            raise HTTPException(404, "Select a valid fee structure")
+        target_institution_id = structure.institution_id
     for k,v in changes.items(): setattr(obj,k,v)
-    write_audit(db,user,"UPDATE",resource.upper(),obj.id,changes,user.institution_id)
+    write_audit(db,user,"UPDATE",resource.upper(),obj.id,changes,target_institution_id)
     try: db.commit(); db.refresh(obj)
     except IntegrityError: db.rollback(); raise HTTPException(409,"Unable to update record")
     return serialize(obj)
@@ -201,8 +280,12 @@ def finance_delete(resource: str, record_id: int, user: models.User = Depends(ge
     finance_actor(user, db)
     if resource not in FINANCE_RESOURCES: raise HTTPException(404, "Unknown finance resource")
     model, fields=FINANCE_RESOURCES[resource]; obj=db.get(model,record_id)
-    if not obj or (user.institution_id and getattr(obj,"institution_id",user.institution_id)!=user.institution_id): raise HTTPException(404,"Record not found")
-    write_audit(db,user,"DELETE",resource.upper(),obj.id,{"record":serialize(obj)},user.institution_id)
+    if not obj: raise HTTPException(404,"Record not found")
+    record_institution_id = getattr(obj, "institution_id", None)
+    if resource == "installments":
+        structure = db.get(models.FeeStructure, obj.fee_structure_id)
+        record_institution_id = structure.institution_id if structure else None
+    write_audit(db,user,"DELETE",resource.upper(),obj.id,{"record":serialize(obj)},record_institution_id)
     db.delete(obj); db.commit(); return {"ok":True}
 
 

@@ -22,7 +22,7 @@ export function AttendancePage({refresh}) {
   </>;
 }
 
-export function TimetablePage({mode,refresh,changed}) {
+export function TimetablePage({mode,refresh,changed,user}) {
   const [classes,setClasses]=useState([]),[faculty,setFaculty]=useState([]),[students,setStudents]=useState([]);
   const [error,setError]=useState(''),[editing,setEditing]=useState(null);
   const empty={title:'',course:'',batch:'',semester:'',subject:'',room:'',weekday:'Monday',start_time:'09:00',end_time:'10:00',faculty_user_id:'',student_ids:''};
@@ -43,6 +43,7 @@ export function TimetablePage({mode,refresh,changed}) {
     <Error value={error}/>
     <Panel title={editing?'Edit class allocation':'Create academic class'} subtitle="A class assignment is shared with the relevant Faculty and Student views.">
       <form className="admin-form-grid" onSubmit={save}>
+        <Field label="Institution"><input readOnly value={user?.institution_name||'Institution not assigned'}/></Field>
         <Field label="Class title *"><input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="Pharmacology – B.Pharm S3"/></Field>
         <Field label="Subject *"><input required value={form.subject} onChange={e=>setForm({...form,subject:e.target.value})}/></Field>
         <Field label="Course *"><input required value={form.course} onChange={e=>setForm({...form,course:e.target.value})} placeholder="B.Pharm"/></Field>

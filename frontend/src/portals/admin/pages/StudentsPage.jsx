@@ -8,13 +8,16 @@ function Panel({title,subtitle,children,actions}) { return <section className="p
 function Table({columns,rows,empty='No records found'}) { return <div className="admin-table-scroll"><table className="admin-table"><thead><tr>{columns.map(c=><th key={c.key}>{c.label}</th>)}</tr></thead><tbody>{rows?.length?rows.map((r,i)=><tr key={r.id??i}>{columns.map(c=><td key={c.key}>{c.render?c.render(r):r[c.key]??'—'}</td>)}</tr>):<tr><td colSpan={columns.length} className="admin-empty">{empty}</td></tr>}</tbody></table></div>; }
 function Error({value}) { return value?<div className="admin-error">{value}</div>:null; }
 
-export function StudentsPage({mode,refresh,changed}) {
-  const [students,setStudents]=useState([]),[masters,setMasters]=useState({academic_years:[],courses:[],batches:[],semesters:[]});
+
+
+export function StudentsPage({mode,refresh,changed,user}) {
+  const [students,setStudents]=useState([]),[masters,setMasters]=useState({institutions:[],academic_years:[],courses:[],batches:[],semesters:[]});
   const [error,setError]=useState(''),[loading,setLoading]=useState(false),[search,setSearch]=useState('');
   const [selected,setSelected]=useState(''),[detail,setDetail]=useState(null);
-  const [form,setForm]=useState({student_no:'',full_name:'',course:'',batch:'',status:'Active',email:'',phone:'',guardian_name:'',guardian_phone:'',address:'',admission_date:''});
+  const [form,setForm]=useState({institution_id:user?.institution_id||'',student_no:'',full_name:'',course:'',batch:'',status:'Active',email:'',phone:'',guardian_name:'',guardian_phone:'',address:'',admission_date:''});
   const [promotion,setPromotion]=useState({student_id:'',academic_year_id:'',course_id:'',batch_id:'',semester_id:'',effective_date:new Date().toISOString().slice(0,10),remarks:''});
   const [bulk,setBulk]=useState('');
+  const [bulkInstitution,setBulkInstitution]=useState(user?.institution_id||'');
   const [docType,setDocType]=useState('Aadhaar / ID Proof');
   const [docFile,setDocFile]=useState(null);
   const [account,setAccount]=useState({username:'',email:'',password:''});
@@ -41,8 +44,8 @@ export function StudentsPage({mode,refresh,changed}) {
   async function admit(e) {
     e.preventDefault(); setError('');
     try {
-      const result=await api('/api/admin-portal/students',{method:'POST',body:JSON.stringify(form)});
-      setForm({student_no:'',full_name:'',course:'',batch:'',status:'Active',email:'',phone:'',guardian_name:'',guardian_phone:'',address:'',admission_date:''});
+      const result=await api('/api/admin-portal/students',{method:'POST',body:JSON.stringify({...form,institution_id:form.institution_id||user?.institution_id||null})});
+      setForm({institution_id:user?.institution_id||'',student_no:'',full_name:'',course:'',batch:'',status:'Active',email:'',phone:'',guardian_name:'',guardian_phone:'',address:'',admission_date:''});
       await load(); setSelected(String(result.id)); changed('Student admission saved successfully.');
     } catch(e) {setError(e.message);}
   }
@@ -55,7 +58,7 @@ export function StudentsPage({mode,refresh,changed}) {
       return {student_no:cols[0],full_name:cols[1],course:cols[2]||null,batch:cols[3]||null,status:cols[4]||'Active'};
     });
     try {
-      const r=await api('/api/admin-portal/students/bulk-import',{method:'POST',body:JSON.stringify({rows})});
+      const r=await api('/api/admin-portal/students/bulk-import',{method:'POST',body:JSON.stringify({rows,institution_id:user?.institution_id||bulkInstitution||null})});
       setBulk(''); await load(); changed(`Imported ${r.created_count} student(s); skipped ${r.skipped_count}.`);
       if(r.skipped_count) setError(r.skipped.map(x=>`Row ${x.row}: ${x.reason}`).join(' | '));
     } catch(e) {setError(e.message);}
@@ -91,15 +94,23 @@ export function StudentsPage({mode,refresh,changed}) {
     catch(e){setError(e.message);}
   }
   const showList=['students','status','course-batch'].includes(mode);
+  const selectedInstitutionId = form.institution_id || user?.institution_id || '';
+  const availableCourses = masters.courses.filter(x => !selectedInstitutionId || Number(x.institution_id) === Number(selectedInstitutionId));
+  const selectedCourse = availableCourses.find(x => x.name === form.course);
+  const availableBatches = masters.batches.filter(x =>
+    (!selectedInstitutionId || Number(x.institution_id) === Number(selectedInstitutionId)) &&
+    (!form.course || !selectedCourse || !x.course_id || Number(x.course_id) === Number(selectedCourse.id))
+  );
   const selectedStudent=students.find(x=>String(x.id)===String(selected));
   return <>
     <div className="page-header"><div><div className="eyebrow">STUDENT ADMINISTRATION</div><h1>{({admission:'Student Admission',students:'Student Master','bulk-import':'Student Bulk Import',documents:'Student Document Management','course-batch':'Course & Batch Mapping','academic-year':'Academic Year Mapping',semester:'Semester / Year Mapping',promotion:'Student Promotion',status:'Student Status Management'})[mode]}</h1><p>Maintain institution student records and academic information.</p></div><span className="live-pill"><i/> Institution data</span></div>
     <Error value={error}/>
     {mode==='admission'&&<Panel title="New student admission" subtitle="Create a student master record and optional contact details."><form className="admin-form-grid" onSubmit={admit}>
+      <Field label="Institution *"><select className="institution-course-select" required value={form.institution_id||''} disabled={Boolean(user?.institution_id)} onChange={e=>setForm(old=>({...old,institution_id:e.target.value,course:'',batch:''}))}><option value="">Select institution</option>{masters.institutions.map(institution=><option key={institution.id} value={institution.id}>{[institution.code,institution.name].filter(Boolean).join(' · ')}</option>)}</select></Field>
       <Field label="Student number *"><input required value={form.student_no} onChange={e=>set('student_no',e.target.value)} placeholder="NCP2026001"/></Field>
       <Field label="Full name *"><input required value={form.full_name} onChange={e=>set('full_name',e.target.value)} placeholder="Student full name"/></Field>
-      <Field label="Course"><select value={form.course} onChange={e=>set('course',e.target.value)}><option value="">Select course</option>{masters.courses.map(x=><option key={x.id} value={x.name}>{x.name}</option>)}</select></Field>
-      <Field label="Batch"><select value={form.batch} onChange={e=>set('batch',e.target.value)}><option value="">Select batch</option>{masters.batches.map(x=><option key={x.id} value={x.label}>{x.label}</option>)}</select></Field>
+      <Field label="Course"><select className="institution-course-select" value={form.course} onChange={e=>set('course',e.target.value)}><option value="">Select course</option>{availableCourses.map(x=><option key={x.id} value={x.name}>{x.code ? `${x.code} · ` : ''}{x.name}</option>)}</select></Field>
+      <Field label="Batch"><select value={form.batch} onChange={e=>set('batch',e.target.value)}><option value="">Select batch</option>{availableBatches.map(x=><option key={x.id} value={x.label}>{x.label}</option>)}</select></Field>
       <Field label="Admission date"><input type="date" value={form.admission_date} onChange={e=>set('admission_date',e.target.value)}/></Field>
       <Field label="Initial status"><select value={form.status} onChange={e=>set('status',e.target.value)}><option>Active</option><option>Inactive</option><option>On Hold</option></select></Field>
       <Field label="Email"><input type="email" value={form.email} onChange={e=>set('email',e.target.value)}/></Field>
@@ -112,7 +123,7 @@ export function StudentsPage({mode,refresh,changed}) {
     {showList&&<Panel title={mode==='status'?'Student status register':mode==='course-batch'?'Student course and batch mapping':'Student master'} subtitle="Search student records for this institution." actions={<span className="admin-muted">{filtered.length} records</span>}>
       <div className="admin-toolbar"><div className="search-box"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search student number, name, course…"/></div><button className="secondary-btn" onClick={load}><RefreshCw size={14}/> Refresh</button></div>
       <Table columns={[
-        {key:'student_no',label:'STUDENT ID'},{key:'full_name',label:'STUDENT'},
+        {key:'student_no',label:'STUDENT ID'},{key:'full_name',label:'STUDENT'},{key:'institution_name',label:'INSTITUTION'},
         {key:'course',label:'COURSE'},{key:'batch',label:'BATCH'},
         {key:'status',label:'STATUS',render:r=><span className={`admin-status ${r.status==='Active'?'active':''}`}>{r.status}</span>},
         {key:'action',label:'ACTION',render:r=><button className="admin-link" onClick={()=>setSelected(String(r.id))}>{mode==='status'?'Update status':'View / edit'}</button>}
@@ -121,6 +132,7 @@ export function StudentsPage({mode,refresh,changed}) {
       {selectedStudent&&mode!=='status'&&<div className="admin-selected-note">Selected: <b>{selectedStudent.student_no}</b> · {selectedStudent.full_name} <button className="admin-link" onClick={()=>setSelected('')}>Clear</button></div>}
     </Panel>}
     {mode==='bulk-import'&&<Panel title="Bulk student import" subtitle="Paste CSV rows in this order: student_no, full_name, course, batch, status. The first row may be a header."><form className="admin-form-grid" onSubmit={e=>{e.preventDefault();const text=bulk.split(/\r?\n/);const first=text[0]?.toLowerCase()||'';if(first.includes('student')&&first.includes('name'))setBulk(text.slice(1).join('\n'));else importRows(e);}}>
+      <Field label="Institution *"><select className="institution-course-select" required value={user?.institution_id||bulkInstitution} disabled={Boolean(user?.institution_id)} onChange={e=>setBulkInstitution(e.target.value)}><option value="">Select institution</option>{masters.institutions.map(institution=><option key={institution.id} value={institution.id}>{[institution.code,institution.name].filter(Boolean).join(' · ')}</option>)}</select></Field>
       <Field label="CSV data" wide><textarea rows="10" value={bulk} onChange={e=>setBulk(e.target.value)} placeholder={"NCP2026001,Ananya Das,B.Pharm,2026,Active\nNCP2026002,Rahul Nair,D.Pharm,2026,Active"}/></Field>
       <div className="admin-form-actions"><button className="primary-btn" type="button" onClick={importRows}><Upload size={15}/> Import students</button></div>
     </form></Panel>}
@@ -131,7 +143,7 @@ export function StudentsPage({mode,refresh,changed}) {
     {mode==='promotion'&&<><Panel title="Student academic mapping / promotion" subtitle="Record the student's academic year, course, batch and semester progression."><form className="admin-form-grid" onSubmit={promote}>
       <Field label="Student *"><select required value={promotion.student_id} onChange={e=>setPromotion({...promotion,student_id:e.target.value})}><option value="">Select student</option>{students.map(s=><option key={s.id} value={s.id}>{s.student_no} · {s.full_name}</option>)}</select></Field>
       <Field label="Academic year"><select value={promotion.academic_year_id} onChange={e=>setPromotion({...promotion,academic_year_id:e.target.value})}><option value="">Select year</option>{masters.academic_years.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></Field>
-      <Field label="Course"><select value={promotion.course_id} onChange={e=>setPromotion({...promotion,course_id:e.target.value})}><option value="">Keep current course</option>{masters.courses.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+      <Field label="Course"><select className="institution-course-select" value={promotion.course_id} onChange={e=>setPromotion({...promotion,course_id:e.target.value})}><option value="">Keep current course</option>{masters.courses.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
       <Field label="Batch"><select value={promotion.batch_id} onChange={e=>setPromotion({...promotion,batch_id:e.target.value})}><option value="">Keep current batch</option>{masters.batches.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></Field>
       <Field label="Semester / year"><select value={promotion.semester_id} onChange={e=>setPromotion({...promotion,semester_id:e.target.value})}><option value="">Select semester</option>{masters.semesters.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></Field>
       <Field label="Effective date"><input type="date" value={promotion.effective_date} onChange={e=>setPromotion({...promotion,effective_date:e.target.value})}/></Field>
