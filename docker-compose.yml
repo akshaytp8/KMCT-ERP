@@ -1,23 +1,8 @@
-services:
-  db:
-    image: postgres:16-alpine
-    container_name: kmct-superadmin-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: kmct_erp
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    volumes:
-      - kmct_pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d kmct_erp"]
-      interval: 5s
-      timeout: 5s
-      retries: 15
 
+services:
   backend:
     build: ./backend
-    container_name: kmct-superadmin-api
+    container_name: kmct-erp-api-new
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/kmct_erp
@@ -45,21 +30,22 @@ services:
       - "8000:8000"
     volumes:
       - kmct_uploads:/app/uploads
-    depends_on:
-      db:
-        condition: service_healthy
 
   frontend:
     build: ./frontend
-    container_name: kmct-superadmin-web
+    container_name: kmct-erp-web-new
     restart: unless-stopped
     environment:
-      VITE_API_BASE_URL: http://192.168.1.6:8000
+      VITE_API_BASE_URL: http://127.0.0.1:8000
     ports:
       - "5173:5173"
     depends_on:
       - backend
 
 volumes:
-  kmct_pgdata:
   kmct_uploads:
+
+networks:
+  default:
+    name: kmct-erp-for-now_default
+    external: true

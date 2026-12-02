@@ -1,0 +1,65 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: kmct-erp-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kmct_erp
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - kmct_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d kmct_erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  backend:
+    build: ./backend
+    container_name: kmct-superadmin-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/kmct_erp
+      JWT_SECRET: ${JWT_SECRET:-replace-this-before-deployment}
+      SUPERADMIN_USERNAME: ${SUPERADMIN_USERNAME:-admin}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-admin@kmct.local}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-ChangeMe123!}
+      FINANCE_USERNAME: ${FINANCE_USERNAME:-finance}
+      FINANCE_EMAIL: ${FINANCE_EMAIL:-finance@kmct.local}
+      FINANCE_PASSWORD: ${FINANCE_PASSWORD:-Finance123!}
+      FACULTY_PASSWORD: ${FACULTY_PASSWORD:-Faculty123!}
+      HOD_PASSWORD: ${HOD_PASSWORD:-HOD123!}
+      PRINCIPAL_PASSWORD: ${PRINCIPAL_PASSWORD:-Principal123!}
+      HR_USERNAME: ${HR_USERNAME:-hr}
+      HR_EMAIL: ${HR_EMAIL:-hr@kmct.local}
+      HR_PASSWORD: ${HR_PASSWORD:-HRAdmin123!}
+      STUDENT_USERNAME: ${STUDENT_USERNAME:-student}
+      STUDENT_EMAIL: ${STUDENT_EMAIL:-student@kmct.local}
+      STUDENT_PASSWORD: ${STUDENT_PASSWORD:-Student123!}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-adminoffice}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-adminoffice@kmct.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin123!}
+      STUDENT_DOCUMENT_DIR: /app/uploads/student-documents
+    ports:
+      - "8000:8000"
+    volumes:
+      - kmct_uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    container_name: kmct-superadmin-web
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: http://127.0.0.1:8000
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  kmct_pgdata:
+  kmct_uploads:
