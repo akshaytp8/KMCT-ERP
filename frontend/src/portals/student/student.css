@@ -13,6 +13,9 @@
 .student-fee-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:5px 17px 12px}
 .student-fee-summary>div{display:flex;flex-direction:column;gap:6px}
 .student-fee-summary small{font-size:9px;color:#8995a9}.student-fee-summary b{font-size:15px;color:#2c426b}
+.student-fee-breakdown-embedded{margin:0 17px 14px;padding-top:8px;border-top:1px solid #edf0f5}
+.student-fee-breakdown-embedded h4{font-size:10px;color:#52617d;margin:0 0 6px}
+.student-payment-amount-hint{font-size:9px;color:#8995a9;font-weight:400}
 .student-green{color:#188354!important}.student-red{color:#c74747!important}
 .student-link-btn{margin:0 17px 16px;padding:0;border:0;background:transparent;color:#1b79b2;font-size:10px;font-weight:700;cursor:pointer}
 .student-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
@@ -44,7 +47,22 @@
 .student-notice-icon{width:35px;height:35px;display:grid;place-items:center;background:#edf5ff;color:#2883bb;border-radius:8px;flex-shrink:0}
 .student-resource-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 15px 15px}.student-resource{border:1px solid #e8edf4;border-radius:8px;padding:14px;min-width:0}.student-resource-icon{width:33px;height:33px;display:grid;place-items:center;color:#258ac0;background:#edf6ff;border-radius:8px;margin-bottom:10px}.student-resource h3{font-size:12px;color:#304675;margin:9px 0 5px}.student-resource p{font-size:10px;color:#7d899e;line-height:1.5;min-height:30px}.student-resource small{font-size:9px;color:#9aa5b5;display:block;margin:8px 0}.student-resource a{font-size:10px;color:#197fb6;font-weight:700;text-decoration:none}
 .student-small-btn{border:0;background:#21438e;color:white;padding:6px 9px;border-radius:5px;font-size:9px;font-weight:700;cursor:pointer}
+.student-small-btn.secondary{background:#edf1f6;color:#53627a}
+.student-receipt-overlay{position:fixed;inset:0;z-index:1000;background:rgba(20,31,53,.58);display:grid;place-items:center;padding:20px}
+.student-receipt{width:min(100%,520px);background:#fff;border-radius:12px;padding:26px;box-shadow:0 18px 55px rgba(13,28,52,.25);color:#304675}
+.student-receipt-heading{display:flex;flex-direction:column;align-items:center;gap:5px;border-bottom:1px solid #e8edf4;padding-bottom:15px}
+.student-receipt-heading strong{font-family:Manrope,sans-serif;font-size:20px;color:#243d78}
+.student-receipt-heading span{font-size:9px;letter-spacing:1.2px;color:#8090a7}
+.student-receipt-amount{text-align:center;font-family:Manrope,sans-serif;font-size:28px;font-weight:800;color:#188354;padding:20px 0}
+.student-receipt-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+.student-receipt-details span{display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere}
+.student-receipt-details small{font-size:9px;color:#8995a9}
+.student-receipt-details b{font-size:11px;color:#40516e}
+.student-receipt-details .receipt-notes{grid-column:span 2}
+.student-receipt-footnote{text-align:center;font-size:9px;color:#8995a9;margin:21px 0 15px}
+.student-receipt-actions{display:flex;justify-content:center;gap:8px}
 .student-toast{display:flex;align-items:center;gap:8px}
+@media print{body *{visibility:hidden!important}.student-receipt-overlay{position:static!important;display:block!important;background:none!important;padding:0!important}.student-receipt-overlay #student-payment-receipt,.student-receipt-overlay #student-payment-receipt *{visibility:visible!important}.student-receipt-overlay #student-payment-receipt{position:absolute!important;left:0;top:0;width:100%;margin:0!important;padding:32px!important;box-shadow:none!important;border:0!important}.student-receipt-actions{display:none!important}}
 @media(max-width:1050px){.student-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.student-week-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.student-dashboard-grid{grid-template-columns:1fr}.student-shortcuts{grid-template-columns:1fr}.student-resource-grid{grid-template-columns:1fr}.student-form{grid-template-columns:1fr}.student-form .span-two{grid-column:auto}.student-stats.three{grid-template-columns:1fr}.student-detail-list,.student-detail-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.student-stats{grid-template-columns:1fr 1fr}.student-week-grid{grid-template-columns:1fr}.student-detail-list,.student-detail-grid{grid-template-columns:1fr}.student-fee-summary{grid-template-columns:1fr}.student-form button{width:100%}}

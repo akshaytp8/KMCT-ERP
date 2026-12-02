@@ -1,9 +1,10 @@
 """Faculty, HOD and Principal APIs for academic activity and approval workflows."""
-from datetime import date, datetime
+import math
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -12,6 +13,18 @@ from ..database import get_db
 from ..core.dependencies import get_current_user, serialize, write_audit
 
 router = APIRouter(prefix="/api/faculty", tags=["Faculty / HOD / Principal"])
+
+COFF_VALID_DAYS = 30
+COFF_PENDING_STATUSES = ("Pending", "Pending L1", "Pending L2")
+COFF_ACTIVE_STATUSES = ("Approved",) + COFF_PENDING_STATUSES
+
+
+def _india_today() -> date:
+    return datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+
+
+def _coff_expiry(credit: models.HRCOffCredit) -> date:
+    return credit.earned_date + timedelta(days=COFF_VALID_DAYS)
 
 
 def role_key(user: models.User, db: Session) -> str:
@@ -55,6 +68,13 @@ def current_employee(user: models.User, db: Session):
 
 def audit(db, user, action, entity, entity_id, details=None, institution_id=None):
     write_audit(db, user, action, entity, entity_id, details or {}, institution_id or user.institution_id)
+
+
+def leave_type_display_name(leave_type: models.HRLeaveType):
+    if leave_type.faculty_type == "ALL":
+        return leave_type.name
+    category = "Non-teaching" if leave_type.faculty_type == "NON_TEACHING" else "Teaching"
+    return f"{leave_type.name} ({category})"
 
 
 @router.post("/profiles/link")
@@ -475,14 +495,17 @@ def leave_balances(user: models.User = Depends(get_current_user), db: Session = 
     result = []
     leave_types = db.scalars(select(models.HRLeaveType).where(
         models.HRLeaveType.is_active.is_(True),
-        models.HRLeaveType.institution_id == user.institution_id if user.institution_id else models.HRLeaveType.id > 0)).all()
+        or_(models.HRLeaveType.institution_id == user.institution_id,
+            models.HRLeaveType.institution_id.is_(None)) if user.institution_id else models.HRLeaveType.id > 0,
+        or_(models.HRLeaveType.faculty_type == "ALL",
+            models.HRLeaveType.faculty_type == employee.faculty_type))).all()
     for leave_type in leave_types:
         balance = db.scalar(select(models.HRLeaveBalance).where(
             models.HRLeaveBalance.employee_id == employee.id, models.HRLeaveBalance.leave_type_id == leave_type.id))
         opening = balance.opening_balance if balance else 0
         credited = balance.credited if balance else 0
         used = balance.used if balance else 0
-        result.append({"leave_type_id": leave_type.id, "leave_type": leave_type.name,
+        result.append({"leave_type_id": leave_type.id, "leave_type": leave_type_display_name(leave_type),
             "available": max(opening + credited - used, 0), "opening_balance": opening, "credited": credited, "used": used})
     return result
 
@@ -497,7 +520,7 @@ def own_leave_requests(user: models.User = Depends(get_current_user), db: Sessio
     for item in rows:
         leave_type = db.get(models.HRLeaveType, item.leave_type_id) if item.leave_type_id else None
         d = serialize(item)
-        d["leave_type"] = leave_type.name if leave_type else "Leave"
+        d["leave_type"] = leave_type_display_name(leave_type) if leave_type else "Leave"
         output.append(d)
     return output
 
@@ -508,7 +531,10 @@ def apply_leave(payload: dict, user: models.User = Depends(get_current_user), db
     employee = current_employee(user, db)
     leave_type_id = int(payload.get("leave_type_id", 0))
     leave_type = db.get(models.HRLeaveType, leave_type_id)
-    if not leave_type or (user.institution_id and leave_type.institution_id not in {None, user.institution_id}):
+    if (not leave_type
+            or not leave_type.is_active
+            or (user.institution_id and leave_type.institution_id not in {None, user.institution_id})
+            or leave_type.faculty_type not in {"ALL", employee.faculty_type}):
         raise HTTPException(422, "Select a valid leave type")
     start = date.fromisoformat(payload.get("start_date", ""))
     end = date.fromisoformat(payload.get("end_date", ""))
@@ -543,7 +569,147 @@ def my_od_coff(user: models.User = Depends(get_current_user), db: Session = Depe
     employee = current_employee(user, db)
     od = db.scalars(select(models.HRODRequest).where(models.HRODRequest.employee_id == employee.id).order_by(models.HRODRequest.id.desc())).all()
     coff = db.scalars(select(models.HRCOffCredit).where(models.HRCOffCredit.employee_id == employee.id).order_by(models.HRCOffCredit.id.desc())).all()
-    return {"od": [serialize(x) for x in od], "coff": [serialize(x) for x in coff]}
+    usages = db.scalars(select(models.HRCOffUtilisation).where(
+        models.HRCOffUtilisation.employee_id == employee.id
+    ).order_by(models.HRCOffUtilisation.id.desc())).all()
+    today = _india_today()
+    remaining_by_credit = _coff_remaining_by_credit(db, employee.id, today)
+    approved_credits = [credit for credit in coff if credit.status == "Approved"]
+    approved_usages = [usage for usage in usages if usage.status == "Approved"]
+    available_by_credit = _remaining_after_future_approved_coff_usage(
+        approved_credits, remaining_by_credit, approved_usages, today
+    )
+    pending_usages = [usage for usage in usages if usage.status in COFF_PENDING_STATUSES]
+    credits = []
+    for credit in coff:
+        expiry = _coff_expiry(credit)
+        remaining = remaining_by_credit.get(credit.id, 0)
+        credits.append({
+            **serialize(credit),
+            "expires_on": expiry.isoformat(),
+            "remaining_days": round(remaining if expiry >= today else 0, 2),
+            "expired_days": round(remaining if expiry < today else 0, 2),
+        })
+    return {
+        "od": [serialize(x) for x in od],
+        "od_approved_days": len({x.od_date for x in od if x.status == "Approved"}),
+        "coff": credits,
+        "coff_usage": [serialize(x) for x in usages],
+        "coff_balance": {
+            "available_days": round(sum(
+                available_by_credit.get(credit.id, 0)
+                for credit in approved_credits if _coff_expiry(credit) >= today
+            ), 2),
+            "earned_days": round(sum(credit.days for credit in approved_credits), 2),
+            "used_days": round(sum(usage.days for usage in approved_usages), 2),
+            "expired_days": round(sum(
+                remaining_by_credit.get(credit.id, 0)
+                for credit in approved_credits if _coff_expiry(credit) < today
+            ), 2),
+            "pending_days": round(sum(usage.days for usage in pending_usages), 2),
+        },
+    }
+
+
+def _remaining_after_future_approved_coff_usage(
+    credits: list[models.HRCOffCredit],
+    remaining_by_credit: dict[int, float],
+    usages: list[models.HRCOffUtilisation],
+    on_date: date,
+) -> dict[int, float]:
+    remaining = dict(remaining_by_credit)
+    future_usages = sorted(
+        (usage for usage in usages if usage.utilisation_date > on_date),
+        key=lambda usage: (usage.utilisation_date, usage.id),
+    )
+    credits_by_expiry = sorted(
+        credits,
+        key=lambda credit: (_coff_expiry(credit), credit.earned_date, credit.id),
+    )
+    for usage in future_usages:
+        days_to_allocate = max(float(usage.days), 0)
+        eligible_credits = (
+            credit for credit in credits_by_expiry
+            if credit.earned_date <= usage.utilisation_date <= _coff_expiry(credit)
+        )
+        for credit in eligible_credits:
+            allocated = min(remaining.get(credit.id, 0), days_to_allocate)
+            remaining[credit.id] = remaining.get(credit.id, 0) - allocated
+            days_to_allocate -= allocated
+            if days_to_allocate <= 0:
+                break
+    return remaining
+
+
+def _coff_remaining_by_credit(
+    db: Session,
+    employee_id: int,
+    on_date: date,
+    exclude_usage_id: int | None = None,
+) -> dict[int, float]:
+    credits = db.scalars(select(models.HRCOffCredit).where(
+        models.HRCOffCredit.employee_id == employee_id,
+        models.HRCOffCredit.status == "Approved",
+        models.HRCOffCredit.earned_date <= on_date,
+    ).order_by(models.HRCOffCredit.earned_date, models.HRCOffCredit.id)).all()
+    remaining = {credit.id: max(float(credit.days), 0) for credit in credits}
+    usage_stmt = select(models.HRCOffUtilisation).where(
+        models.HRCOffUtilisation.employee_id == employee_id,
+        models.HRCOffUtilisation.status.in_(COFF_ACTIVE_STATUSES),
+        models.HRCOffUtilisation.utilisation_date <= on_date,
+    )
+    if exclude_usage_id is not None:
+        usage_stmt = usage_stmt.where(models.HRCOffUtilisation.id != exclude_usage_id)
+    usages = db.scalars(usage_stmt.order_by(
+        models.HRCOffUtilisation.utilisation_date,
+        models.HRCOffUtilisation.id,
+    )).all()
+
+    for usage in usages:
+        days_to_allocate = max(float(usage.days), 0)
+        eligible_credits = sorted(
+            (credit for credit in credits
+             if credit.earned_date <= usage.utilisation_date <= _coff_expiry(credit)),
+            key=lambda credit: (_coff_expiry(credit), credit.earned_date, credit.id),
+        )
+        for credit in eligible_credits:
+            allocated = min(remaining[credit.id], days_to_allocate)
+            remaining[credit.id] -= allocated
+            days_to_allocate -= allocated
+            if days_to_allocate <= 0:
+                break
+    return remaining
+
+
+def _available_coff_days(
+    db: Session,
+    employee_id: int,
+    utilisation_date: date,
+    exclude_usage_id: int | None = None,
+) -> float:
+    remaining = _coff_remaining_by_credit(
+        db, employee_id, utilisation_date, exclude_usage_id
+    )
+    credits = db.scalars(select(models.HRCOffCredit).where(
+        models.HRCOffCredit.employee_id == employee_id,
+        models.HRCOffCredit.status == "Approved",
+        models.HRCOffCredit.earned_date <= utilisation_date,
+    )).all()
+    return sum(
+        max(remaining.get(credit.id, 0), 0)
+        for credit in credits
+        if utilisation_date <= _coff_expiry(credit)
+    )
+
+
+def _validate_coff_claim_date(earned_date: date, on_date: date):
+    if earned_date > on_date:
+        raise HTTPException(422, "Earned duty date cannot be in the future")
+    if (on_date - earned_date).days > COFF_VALID_DAYS:
+        raise HTTPException(
+            422,
+            "C-Off leave must be claimed within 30 calendar days of the extra-duty date.",
+        )
 
 
 @router.post("/my-od-coff")
@@ -551,22 +717,57 @@ def apply_od_coff(payload: dict, user: models.User = Depends(get_current_user), 
     require_faculty(user, db)
     employee = current_employee(user, db)
     kind = payload.get("kind")
+    try:
+        request_date = date.fromisoformat(payload.get("date", ""))
+    except (TypeError, ValueError):
+        raise HTTPException(422, "Enter a valid request date")
+    reason = str(payload.get("reason", "")).strip()
+    if not reason:
+        raise HTTPException(422, "Reason is required")
     if kind == "OD":
         obj = models.HRODRequest(institution_id=employee.institution_id, employee_id=employee.id,
-            od_date=date.fromisoformat(payload["date"]), location=payload.get("location"),
-            purpose=payload.get("reason", "").strip(), status="Pending L1")
+            od_date=request_date, location=payload.get("location"),
+            purpose=reason, status="Pending L1")
         db.add(obj); db.flush()
         audit(db, user, "OD_APPLY", "HR_OD", obj.id, {}, employee.institution_id)
     elif kind == "C-OFF":
+        try:
+            days = float(payload.get("days", 1))
+        except (TypeError, ValueError):
+            raise HTTPException(422, "C-Off days must be a positive number")
+        if not math.isfinite(days) or days <= 0:
+            raise HTTPException(422, "C-Off days must be a positive number")
+        _validate_coff_claim_date(request_date, _india_today())
         obj = models.HRCOffCredit(institution_id=employee.institution_id, employee_id=employee.id,
-            earned_date=date.fromisoformat(payload["date"]), days=float(payload.get("days", 1)),
-            reason=payload.get("reason", "").strip(), status="Pending L1")
+            earned_date=request_date, days=days, reason=reason, status="Pending L1")
         db.add(obj); db.flush()
         audit(db, user, "COFF_APPLY", "HR_COFF", obj.id, {}, employee.institution_id)
+    elif kind == "C-OFF-USE":
+        try:
+            days = float(payload.get("days", 1))
+        except (TypeError, ValueError):
+            raise HTTPException(422, "C-Off leave days must be a positive number")
+        if not math.isfinite(days) or days <= 0:
+            raise HTTPException(422, "C-Off leave days must be a positive number")
+        available = _available_coff_days(db, employee.id, request_date)
+        if days > available + 1e-9:
+            raise HTTPException(
+                422,
+                f"Insufficient unexpired C-Off balance for {request_date.isoformat()}. Available: {max(available, 0):g} day(s).",
+            )
+        obj = models.HRCOffUtilisation(
+            institution_id=employee.institution_id,
+            employee_id=employee.id,
+            utilisation_date=request_date,
+            days=days,
+            reason=reason,
+            status="Pending L1",
+        )
+        db.add(obj); db.flush()
+        audit(db, user, "COFF_USE_APPLY", "HR_COFF_UTILISATION", obj.id,
+              {"days": days, "utilisation_date": request_date.isoformat()}, employee.institution_id)
     else:
-        raise HTTPException(422, "Request kind must be OD or C-OFF")
-    if not payload.get("reason", "").strip():
-        raise HTTPException(422, "Reason is required")
+        raise HTTPException(422, "Request kind must be OD, C-OFF, or C-OFF-USE")
     db.commit(); db.refresh(obj)
     return serialize(obj)
 
@@ -578,10 +779,24 @@ def approvals(user: models.User = Depends(get_current_user), db: Session = Depen
     def scoped(stmt, model):
         return stmt.where(model.institution_id == user.institution_id) if user.institution_id else stmt
     leaves = db.scalars(scoped(select(models.HRLeaveRequest).where(models.HRLeaveRequest.status == stage), models.HRLeaveRequest).order_by(models.HRLeaveRequest.created_at)).all()
-    ods = db.scalars(scoped(select(models.HRODRequest).where(models.HRODRequest.status == stage), models.HRODRequest).order_by(models.HRODRequest.id)).all()
-    coffs = db.scalars(scoped(select(models.HRCOffCredit).where(models.HRCOffCredit.status == stage), models.HRCOffCredit).order_by(models.HRCOffCredit.id)).all()
+    od_coff_statuses = ("Pending L1", "Pending") if reviewer == "HOD" else ("Pending L2",)
+    ods = db.scalars(scoped(
+        select(models.HRODRequest).where(models.HRODRequest.status.in_(od_coff_statuses)),
+        models.HRODRequest,
+    ).order_by(models.HRODRequest.id)).all()
+    coffs = db.scalars(scoped(
+        select(models.HRCOffCredit).where(models.HRCOffCredit.status.in_(od_coff_statuses)),
+        models.HRCOffCredit,
+    ).order_by(models.HRCOffCredit.id)).all()
+    coff_usage_statuses = ("Pending L1", "Pending") if reviewer == "HOD" else ("Pending L2",)
+    coff_usages = db.scalars(scoped(
+        select(models.HRCOffUtilisation).where(
+            models.HRCOffUtilisation.status.in_(coff_usage_statuses)
+        ),
+        models.HRCOffUtilisation,
+    ).order_by(models.HRCOffUtilisation.id)).all()
     result = {"level": 1 if reviewer == "HOD" else 2, "leaves": [], "od": [], "coff": [],
-              "corrections": [], "assessments": []}
+              "coff_usage": [], "corrections": [], "assessments": []}
     for row in leaves:
         emp = db.get(models.Employee, row.employee_id)
         typ = db.get(models.HRLeaveType, row.leave_type_id) if row.leave_type_id else None
@@ -596,6 +811,10 @@ def approvals(user: models.User = Depends(get_current_user), db: Session = Depen
         emp = db.get(models.Employee, row.employee_id)
         d = serialize(row); d.update({"employee_name": emp.full_name if emp else "—", "employee_no": emp.employee_no if emp else "—"})
         result["coff"].append(d)
+    for row in coff_usages:
+        emp = db.get(models.Employee, row.employee_id)
+        d = serialize(row); d.update({"employee_name": emp.full_name if emp else "—", "employee_no": emp.employee_no if emp else "—"})
+        result["coff_usage"].append(d)
     if reviewer == "HOD":
         corrections = db.scalars(scoped(select(models.AttendanceCorrectionRequest).where(
             models.AttendanceCorrectionRequest.status == "Pending HOD"), models.AttendanceCorrectionRequest)).all()
@@ -615,6 +834,7 @@ def process_approval(kind: str, request_id: int, payload: dict,
     if decision not in {"Approve", "Reject"}:
         raise HTTPException(422, "Decision must be Approve or Reject")
     models_by_kind = {"leave": models.HRLeaveRequest, "od": models.HRODRequest, "coff": models.HRCOffCredit,
+                      "coff-use": models.HRCOffUtilisation,
                       "correction": models.AttendanceCorrectionRequest}
     if kind not in models_by_kind: raise HTTPException(404, "Unknown approval type")
     obj = db.get(models_by_kind[kind], request_id)
@@ -624,6 +844,8 @@ def process_approval(kind: str, request_id: int, payload: dict,
         raise HTTPException(403, "Attendance corrections are reviewed by HOD")
     expected = "Pending L1" if level == 1 else "Pending L2"
     if kind == "correction": expected = "Pending HOD"
+    if kind in {"od", "coff", "coff-use"} and level == 1 and obj.status == "Pending":
+        expected = "Pending"
     if obj.status != expected:
         raise HTTPException(409, f"Request is not awaiting Level {level} approval")
     if kind == "leave":
@@ -638,12 +860,47 @@ def process_approval(kind: str, request_id: int, payload: dict,
                     models.HRLeaveBalance.employee_id == obj.employee_id,
                     models.HRLeaveBalance.leave_type_id == obj.leave_type_id))
                 if balance: balance.used += obj.days
-    elif kind in {"od", "coff"}:
+    elif kind in {"od", "coff", "coff-use"}:
+        if kind == "coff-use" and decision == "Approve":
+            available = _available_coff_days(
+                db, obj.employee_id, obj.utilisation_date, exclude_usage_id=obj.id
+            )
+            if obj.days > available + 1e-9:
+                approved_credits = db.scalars(select(models.HRCOffCredit).where(
+                    models.HRCOffCredit.employee_id == obj.employee_id,
+                    models.HRCOffCredit.status == "Approved",
+                    models.HRCOffCredit.earned_date <= obj.utilisation_date,
+                )).all()
+                has_expired_credit = any(
+                    _coff_expiry(credit) < obj.utilisation_date
+                    for credit in approved_credits
+                )
+                obj.status = "Expired" if available <= 1e-9 and has_expired_credit else "Rejected"
+                audit(db, user, "COFF_USE_APPROVAL_CANCELLED", "HR_COFF_UTILISATION",
+                      obj.id, {"available_days": max(available, 0), "requested_days": obj.days},
+                      obj.institution_id)
+                db.commit(); db.refresh(obj)
+                return serialize(obj)
         if decision == "Approve":
             obj.status = "Pending L2" if level == 1 else "Approved"
         else:
             obj.status = "Rejected"
         if level == 2 and hasattr(obj, "approved_by"): obj.approved_by = user.id
+        if kind == "od" and level == 2 and decision == "Approve":
+            attendance = db.scalar(select(models.HRAttendance).where(
+                models.HRAttendance.employee_id == obj.employee_id,
+                models.HRAttendance.attendance_date == obj.od_date,
+            ))
+            if not attendance:
+                attendance = models.HRAttendance(
+                    institution_id=obj.institution_id,
+                    employee_id=obj.employee_id,
+                    attendance_date=obj.od_date,
+                )
+                db.add(attendance)
+            attendance.status = "On Duty"
+            attendance.source = "OD Approval"
+            attendance.marked_by = user.id
     else:
         obj.status = "Approved" if decision == "Approve" else "Rejected"
         obj.reviewed_by = user.id; obj.reviewed_at = datetime.utcnow()

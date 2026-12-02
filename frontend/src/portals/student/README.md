@@ -20,6 +20,7 @@ This portal implements the 20 key screens in Section 5.2 of `FinHR Final.docx`. 
 - Linked demo student: `NCP2024001` (Aarav Menon)
 
 ## Important limitations
-- Online payment is disabled until the payment gateway has server-side initiation, signed callback verification and reconciliation. No fake payment success is created.
-- Receipt Download can display/print successful payment records; a production receipt template and receipt-series integration remain to be completed in the Finance workflow.
+- Pay Fees records a Pending online-payment request in student history and the Finance collection report. It does not collect money or mark a payment successful; connect and verify a gateway before accepting real payments.
+- Fee summaries show billed, paid and outstanding amounts by fee head, including partially paid assignments.
+- Receipt Download displays payment details recorded by Finance and can print individual receipts. Offline payments use the institution's active receipt series when configured.
 - Examination and Results, LMS, Library, Hostel, Transport, Certificates and Grievance Management are listed as future modules in the source project document and are not represented as completed Student Portal modules.

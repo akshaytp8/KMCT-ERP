@@ -18,7 +18,11 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://192.168.1.6:5173",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -44,6 +48,74 @@ def startup():
             connection.execute(text("ALTER TABLE fee_assignments ADD COLUMN fee_head_id INTEGER REFERENCES fee_heads(id)"))
         with engine.begin() as connection:
             connection.execute(text("CREATE INDEX IF NOT EXISTS ix_fee_assignments_fee_head_id ON fee_assignments (fee_head_id)"))
+    fee_structure_columns = {
+        column["name"] for column in inspect(engine).get_columns("fee_structures")
+    }
+    if "batch_id" not in fee_structure_columns:
+        with engine.begin() as connection:
+            connection.execute(text(
+                "ALTER TABLE fee_structures ADD COLUMN batch_id INTEGER REFERENCES batches(id)"
+            ))
+    with engine.begin() as connection:
+        connection.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_fee_structures_batch_id ON fee_structures (batch_id)"
+        ))
+        connection.execute(text("""
+            UPDATE fee_structures AS fs
+            SET batch_id = (
+                SELECT MIN(b.id)
+                FROM batches AS b
+                WHERE b.label = fs.academic_year
+                  AND b.course_id = fs.course_id
+                  AND b.institution_id = fs.institution_id
+            )
+            WHERE fs.batch_id IS NULL
+              AND fs.academic_year IS NOT NULL
+              AND (
+                SELECT COUNT(*)
+                FROM batches AS b
+                WHERE b.label = fs.academic_year
+                  AND b.course_id = fs.course_id
+                  AND b.institution_id = fs.institution_id
+              ) = 1
+        """))
+    payment_columns = {column["name"] for column in inspect(engine).get_columns("payments")}
+    payment_column_definitions = {
+        "payment_mode": "VARCHAR(50) NOT NULL DEFAULT 'Online'",
+        "receipt_number": "VARCHAR(100)",
+        "payment_reference": "VARCHAR(120)",
+        "remarks": "TEXT",
+    }
+    with engine.begin() as connection:
+        for column_name, definition in payment_column_definitions.items():
+            if column_name not in payment_columns:
+                connection.execute(text(f"ALTER TABLE payments ADD COLUMN {column_name} {definition}"))
+        connection.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_payments_receipt_number ON payments (receipt_number)"
+        ))
+    employee_columns = {column["name"] for column in inspect(engine).get_columns("employees")}
+    if "faculty_type" not in employee_columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE employees ADD COLUMN faculty_type VARCHAR(30)"))
+    leave_type_columns = {column["name"] for column in inspect(engine).get_columns("hr_leave_types")}
+    if "faculty_type" not in leave_type_columns:
+        with engine.begin() as connection:
+            connection.execute(text(
+                "ALTER TABLE hr_leave_types ADD COLUMN faculty_type VARCHAR(30) NOT NULL DEFAULT 'ALL'"
+            ))
+    with engine.begin() as connection:
+        connection.execute(text(
+            "UPDATE employees SET faculty_type = 'TEACHING' WHERE faculty_type = 'TECHNICAL'"
+        ))
+        connection.execute(text(
+            "UPDATE employees SET faculty_type = 'NON_TEACHING' WHERE faculty_type = 'NON_TECHNICAL'"
+        ))
+        connection.execute(text(
+            "UPDATE hr_leave_types SET faculty_type = 'TEACHING' WHERE faculty_type = 'TECHNICAL'"
+        ))
+        connection.execute(text(
+            "UPDATE hr_leave_types SET faculty_type = 'NON_TEACHING' WHERE faculty_type = 'NON_TECHNICAL'"
+        ))
     db = SessionLocal()
     try:
         seed_database(db)

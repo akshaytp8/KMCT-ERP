@@ -118,7 +118,7 @@ export function StudentsPage({mode,refresh,changed,user}) {
       <Field label="Guardian name"><input value={form.guardian_name} onChange={e=>set('guardian_name',e.target.value)}/></Field>
       <Field label="Guardian phone"><input value={form.guardian_phone} onChange={e=>set('guardian_phone',e.target.value)}/></Field>
       <Field label="Address" wide><textarea rows="3" value={form.address} onChange={e=>set('address',e.target.value)}/></Field>
-      <div className="admin-form-actions"><button className="primary-btn" type="submit"><Plus size={15}/> Save admission</button></div>
+      <div className="admin-form-actions"><button className="primary-btn save-btn" type="submit"><Plus size={15}/> Save admission</button></div>
     </form></Panel>}
     {showList&&<Panel title={mode==='status'?'Student status register':mode==='course-batch'?'Student course and batch mapping':'Student master'} subtitle="Search student records for this institution." actions={<span className="admin-muted">{filtered.length} records</span>}>
       <div className="admin-toolbar"><div className="search-box"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search student number, name, course…"/></div><button className="secondary-btn" onClick={load}><RefreshCw size={14}/> Refresh</button></div>
@@ -128,7 +128,7 @@ export function StudentsPage({mode,refresh,changed,user}) {
         {key:'status',label:'STATUS',render:r=><span className={`admin-status ${r.status==='Active'?'active':''}`}>{r.status}</span>},
         {key:'action',label:'ACTION',render:r=><button className="admin-link" onClick={()=>setSelected(String(r.id))}>{mode==='status'?'Update status':'View / edit'}</button>}
       ]} rows={filtered}/>
-      {mode==='status'&&selectedStudent&&<div className="admin-inline-editor"><b>Update {selectedStudent.student_no} – {selectedStudent.full_name}</b><select value={statusValue} onChange={e=>setStatusValue(e.target.value)}><option>Active</option><option>Inactive</option><option>On Hold</option><option>Graduated</option><option>Transferred</option></select><button className="primary-btn" onClick={()=>setStatus(selectedStudent)}>Save status</button></div>}
+      {mode==='status'&&selectedStudent&&<div className="admin-inline-editor"><b>Update {selectedStudent.student_no} – {selectedStudent.full_name}</b><select value={statusValue} onChange={e=>setStatusValue(e.target.value)}><option>Active</option><option>Inactive</option><option>On Hold</option><option>Graduated</option><option>Transferred</option></select><button className="primary-btn save-btn" onClick={()=>setStatus(selectedStudent)}>Save status</button></div>}
       {selectedStudent&&mode!=='status'&&<div className="admin-selected-note">Selected: <b>{selectedStudent.student_no}</b> · {selectedStudent.full_name} <button className="admin-link" onClick={()=>setSelected('')}>Clear</button></div>}
     </Panel>}
     {mode==='bulk-import'&&<Panel title="Bulk student import" subtitle="Paste CSV rows in this order: student_no, full_name, course, batch, status. The first row may be a header."><form className="admin-form-grid" onSubmit={e=>{e.preventDefault();const text=bulk.split(/\r?\n/);const first=text[0]?.toLowerCase()||'';if(first.includes('student')&&first.includes('name'))setBulk(text.slice(1).join('\n'));else importRows(e);}}>
@@ -148,7 +148,7 @@ export function StudentsPage({mode,refresh,changed,user}) {
       <Field label="Semester / year"><select value={promotion.semester_id} onChange={e=>setPromotion({...promotion,semester_id:e.target.value})}><option value="">Select semester</option>{masters.semesters.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select></Field>
       <Field label="Effective date"><input type="date" value={promotion.effective_date} onChange={e=>setPromotion({...promotion,effective_date:e.target.value})}/></Field>
       <Field label="Remarks" wide><textarea rows="3" value={promotion.remarks} onChange={e=>setPromotion({...promotion,remarks:e.target.value})}/></Field>
-      <div className="admin-form-actions"><button className="primary-btn" type="submit" disabled={!promotion.student_id}><ArrowUpRight size={15}/> Save academic progression</button></div>
+      <div className="admin-form-actions"><button className="primary-btn save-btn" type="submit" disabled={!promotion.student_id}><ArrowUpRight size={15}/> Save academic progression</button></div>
     </form></Panel><Panel title="Academic progression history" subtitle="Choose a student to inspect recorded promotion history."><div className="admin-toolbar"><select className="filter-select" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select student</option>{students.map(s=><option value={s.id} key={s.id}>{s.student_no} · {s.full_name}</option>)}</select></div><Table columns={[{key:'effective_date',label:'EFFECTIVE DATE'},{key:'course_label',label:'COURSE'},{key:'batch_label',label:'BATCH'},{key:'semester_label',label:'SEMESTER'},{key:'remarks',label:'REMARKS'}]} rows={detail?.academic_history||[]}/></Panel></>}
     {selectedStudent&&mode==='students'&&<><Panel title={`Student profile · ${selectedStudent.student_no}`} subtitle="Edit the student master and contact details."><form className="admin-form-grid" onSubmit={saveStudentEdit}>
       <Field label="Student number"><input required value={editForm.student_no} onChange={e=>setEditForm({...editForm,student_no:e.target.value})}/></Field>
@@ -161,7 +161,7 @@ export function StudentsPage({mode,refresh,changed,user}) {
       <Field label="Guardian name"><input value={editForm.guardian_name} onChange={e=>setEditForm({...editForm,guardian_name:e.target.value})}/></Field>
       <Field label="Guardian phone"><input value={editForm.guardian_phone} onChange={e=>setEditForm({...editForm,guardian_phone:e.target.value})}/></Field>
       <Field label="Address" wide><textarea rows="2" value={editForm.address} onChange={e=>setEditForm({...editForm,address:e.target.value})}/></Field>
-      <div className="admin-form-actions"><button className="primary-btn"><Save size={15}/> Save student details</button></div>
+      <div className="admin-form-actions"><button className="primary-btn save-btn"><Save size={15}/> Save student details</button></div>
     </form></Panel><Panel title="Student Portal access" subtitle="Create a separate student login using the STUDENT role."><div className="admin-inline-editor"><form onSubmit={createAccount} className="admin-account-form"><input placeholder="Username" required value={account.username} onChange={e=>setAccount({...account,username:e.target.value})}/><input type="email" placeholder="Email" required value={account.email} onChange={e=>setAccount({...account,email:e.target.value})}/><input type="password" placeholder="Temporary password (8+ chars)" required minLength={8} value={account.password} onChange={e=>setAccount({...account,password:e.target.value})}/><button className="primary-btn">Create account</button></form></div></Panel></>}
   </>;
 }

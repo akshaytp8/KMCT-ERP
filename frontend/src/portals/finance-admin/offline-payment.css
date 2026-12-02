@@ -1,0 +1,61 @@
+.offline-student-lookup {
+  position: relative;
+  z-index: 2;
+}
+
+.offline-student-search-results {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid #dfe5ef;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(31, 52, 97, 0.14);
+}
+
+.offline-student-search-results button {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid #edf0f5;
+  background: #fff;
+  color: #34415b;
+  text-align: left;
+}
+
+.offline-student-search-results button:last-child {
+  border-bottom: 0;
+}
+
+.offline-student-search-results button:hover,
+.offline-student-search-results button:focus-visible {
+  background: #f3f8fd;
+  outline: 0;
+}
+
+.offline-student-search-results b {
+  font-size: 10px;
+}
+
+.offline-student-search-results small,
+.offline-student-search-status,
+.offline-student-search-error {
+  color: #7d899e;
+  font-size: 9px;
+}
+
+.offline-student-search-status,
+.offline-student-search-error {
+  padding-top: 5px;
+}
+
+.offline-student-search-error {
+  color: #b5544f;
+}

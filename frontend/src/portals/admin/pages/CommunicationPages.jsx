@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../../shared/api/client';
-import { Bell, Plus, Users, ShieldCheck, RefreshCw } from 'lucide-react';
+import { Bell, Plus, RefreshCw, ShieldCheck, Trash2, Users } from 'lucide-react';
 
 function Field({label,children,wide=false}){return <label className={`admin-field ${wide?'wide':''}`}><span>{label}</span>{children}</label>}
 function Panel({title,subtitle,children}){return <section className="panel admin-panel"><div className="admin-panel-head"><div><h3>{title}</h3>{subtitle&&<p>{subtitle}</p>}</div></div>{children}</section>}
@@ -24,7 +24,7 @@ export function NoticesPage({refresh,changed}) {
       <div className="admin-form-actions"><button className="primary-btn"><Plus size={15}/> Publish notice</button></div>
     </form></Panel>
     <Panel title="Published notices" subtitle={`${rows.length} notices`}>
-      <Table columns={[{key:'title',label:'TITLE'},{key:'audience',label:'AUDIENCE'},{key:'published_at',label:'PUBLISHED'},{key:'is_active',label:'STATUS',render:r=><span className={`admin-status ${r.is_active?'active':''}`}>{r.is_active?'Active':'Inactive'}</span>},{key:'actions',label:'ACTIONS',render:r=><div className="admin-row-actions"><button className="admin-link" onClick={()=>toggle(r)}>{r.is_active?'Deactivate':'Activate'}</button><button className="admin-link danger" onClick={()=>remove(r)}>Delete</button></div>}]} rows={rows}/>
+      <Table columns={[{key:'title',label:'TITLE'},{key:'audience',label:'AUDIENCE'},{key:'published_at',label:'PUBLISHED'},{key:'is_active',label:'STATUS',render:r=><span className={`admin-status ${r.is_active?'active':''}`}>{r.is_active?'Active':'Inactive'}</span>},{key:'actions',label:'ACTIONS',render:r=><div className="admin-row-actions"><button type="button" className="admin-link" onClick={()=>toggle(r)}>{r.is_active?'Deactivate':'Activate'}</button><button type="button" className="row-icon delete" title={`Delete ${r.title}`} aria-label={`Delete ${r.title}`} onClick={()=>remove(r)}><Trash2 size={14}/></button></div>}]} rows={rows}/>
     </Panel>
   </>;
 }

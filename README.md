@@ -6,10 +6,10 @@ KMCT ERP is a centralised, multi-institution educational ERP for the KMCT group.
 
 | Portal / role | Main responsibilities |
 |---|---|
-| Main Admin / `SUPERADMIN` | Institution and academic masters, users, roles, permissions, portal access, approval workflows, notifications, audit logs and institution reports |
+| Main Admin / `SUPERADMIN` | Institution and academic masters, users, roles, permissions, portal access, approval workflows, notifications, audit logs, institution reports and faculty leave type/entitlement management |
 | Institution Admin / `ADMIN` | Student admission and master, bulk import, student profiles/documents, academic mapping and promotion, status management, attendance monitoring, timetable and faculty allocation, notices, user access and academic reports |
-| Finance Admin / `FINANCE_ADMIN` | Fee heads/categories/structures, student fee assignment and ledger, scholarships, installments, payment configuration, receipt series, collection reports and chart of accounts |
-| HR Admin / `HR_ADMIN` | Employee master, HR attendance, leave/OD/C-Off monitoring, employee appraisal workflow, HR review and final appraisal approval |
+| Finance Admin / `FINANCE_ADMIN` | Fee heads/categories/structures, student fee assignment and ledger, offline payment entry and receipts, scholarships, installments, payment configuration, receipt series, collection reports and chart of accounts |
+| HR Admin / `HR_ADMIN` | Employee master and faculty classification, HR attendance, leave type and policy quota management, individual balances, OD/C-Off monitoring, employee appraisal workflow, HR review and final appraisal approval |
 | Faculty / `FACULTY` | Profile, timetable, classes, students and authorised profiles, faculty attendance, student attendance entry, correction requests, internal assessments/marks, lesson plans, academic calendar, LMS resources, feedback, notices, leave and OD/C-Off requests |
 | HOD / `HOD` | Level 1 HR request approvals, attendance correction review, submitted internal-mark verification and HOD evaluation in employee appraisal |
 | Principal / `PRINCIPAL` | Level 2 HR request approvals and Principal review in employee appraisal |
@@ -48,7 +48,7 @@ The HR leave workflow follows the specified two-level approval sequence:
 3. An approved Level 1 request moves to Principal / authorised approver for Level 2.
 4. Approved leave is reflected in the leave balance. The Principal cannot approve a request that is still awaiting HOD review.
 
-OD and C-Off requests also move through HOD and Principal stages. HOD reviews attendance correction requests and submitted internal marks.
+OD and C-Off requests also move through HOD and Principal stages. Final OD approval records the requested date as On Duty. Approved C-Off credits can be used within 30 calendar days of the earned date; C-Off leave requests use the same two-level approval and are rejected if there are no unexpired credits. HR attendance is calculated from punch times: under 4 hours is Absent, 4 to under 8 hours is Half Day, and 8 hours or more is Present.
 
 The Employee Appraisal workflow now follows the sequence specified in the FinHR plan:
 
@@ -152,7 +152,7 @@ For production deployment, use a private object-storage bucket (for example AWS 
 
 ## Implementation boundaries and pending integrations
 
-- **Payments:** real online payment gateway initiation, signed callback verification, receipt numbering and reconciliation must be configured and tested before live payments. The Student Portal does not pretend a payment succeeded when no gateway integration is enabled.
+- **Payments:** Finance Admin can record offline payments; receipts use the institution's active receipt series when configured. The Student Portal can submit online payment requests, which remain Pending and visible to Finance until a real gateway integration is configured. Gateway initiation, signed callback verification and reconciliation must be implemented and tested before live payments.
 - **Biometric attendance:** physical biometric device connectivity remains pending. HR's manual attendance functions are separate from Faculty student attendance.
 - **LMS:** Faculty LMS entries currently store resource URLs and assignment metadata; direct file upload / S3 integration is not included.
 - **Admin academic masters:** Super Admin owns common academic master configuration. Admin consumes those master records and maps students/classes against them.
@@ -185,4 +185,4 @@ Set `DATABASE_URL`, `JWT_SECRET`, document storage path and role passwords in th
 
 ## Latest implementation update
 
-This project copy includes institution-aware master and transaction entry, HR Punch In / Punch Out attendance, default-Present faculty attendance, removal of the HR Audit Logs screen, and selective duplicate actions for repeatable master records. Super Admin is the only role that manages institutions and courses. See [`BUILD_NOTES.md`](BUILD_NOTES.md) for the complete change list, validation performed and deployment notes.
+This project copy includes institution-aware master and transaction entry, HR Punch In / Punch Out attendance with duration-based status, approved OD attendance, expiring C-Off balances, default-Present faculty attendance, removal of the HR Audit Logs screen, and selective duplicate actions for repeatable master records. Super Admin is the only role that manages institutions and courses. See [`BUILD_NOTES.md`](BUILD_NOTES.md) for the complete change list, validation performed and deployment notes.

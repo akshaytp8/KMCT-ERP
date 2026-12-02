@@ -1,5 +1,6 @@
 """Finance Admin APIs: fee setup, student ledger, collections and finance configuration."""
-from datetime import date, datetime
+from datetime import date, datetime, time
+import math
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
@@ -11,11 +12,12 @@ from ..database import get_db
 from ..core.dependencies import get_current_user, serialize, write_audit, parse_value
 
 router = APIRouter()
+OFFLINE_PAYMENT_MODES = {"Cash", "UPI", "Bank Transfer", "Cheque", "Demand Draft"}
 
 FINANCE_RESOURCES = {
     "fee-categories": (models.FeeCategory, ["institution_id", "name", "description", "is_active"]),
     "fee-heads": (models.FeeHead, ["institution_id", "category_id", "name", "fee_type", "is_active"]),
-    "fee-structures": (models.FeeStructure, ["institution_id", "course_id", "fee_head_id", "amount", "due_date", "academic_year", "is_active"]),
+    "fee-structures": (models.FeeStructure, ["institution_id", "course_id", "batch_id", "fee_head_id", "amount", "due_date", "academic_year", "is_active"]),
     "installments": (models.FeeInstallment, ["fee_structure_id", "label", "amount", "due_date"]),
     "scholarships": (models.ScholarshipScheme, ["institution_id", "name", "category", "amount", "is_active"]),
     "receipt-series": (models.ReceiptSeries, ["institution_id", "prefix", "next_number", "is_active"]),
@@ -29,6 +31,26 @@ def finance_actor(user: models.User, db: Session):
     if not role or role.key not in {"FINANCE_ADMIN", "SUPERADMIN"}:
         raise HTTPException(status_code=403, detail="Finance Admin access required")
     return role
+
+
+def _validate_fee_structure_batch(
+    db: Session,
+    batch_id: int | None,
+    institution_id: int | None,
+    course_id: int | None,
+    *,
+    require_active: bool = True,
+):
+    if not batch_id:
+        raise HTTPException(422, "Select a batch from the Batch Master")
+    batch = db.get(models.Batch, batch_id)
+    if not batch:
+        raise HTTPException(422, "Select a valid batch")
+    if batch.institution_id != institution_id or batch.course_id != course_id:
+        raise HTTPException(422, "The selected batch must belong to the chosen institution and course")
+    if require_active and not batch.is_active:
+        raise HTTPException(422, "Select an active batch")
+    return batch
 
 
 @router.get("/api/finance/dashboard")
@@ -128,6 +150,34 @@ def finance_students(user: models.User = Depends(get_current_user), db: Session 
     return result
 
 
+@router.get("/api/finance/students/search")
+def finance_search_students(q: str = "", limit: int = 20,
+                           user: models.User = Depends(get_current_user),
+                           db: Session = Depends(get_db)):
+    finance_actor(user, db)
+    query = q.strip()
+    if len(query) < 2:
+        return []
+    safe_query = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    stmt = (
+        select(models.Student)
+        .where(
+            models.Student.student_no.ilike(f"{safe_query}%", escape="\\")
+            | models.Student.full_name.ilike(f"{safe_query}%", escape="\\")
+        )
+        .order_by(models.Student.full_name, models.Student.id)
+        .limit(min(max(limit, 1), 25))
+    )
+    results = []
+    for student in db.scalars(stmt).all():
+        row = serialize(student)
+        institution = db.get(models.Institution, student.institution_id) if student.institution_id else None
+        row["institution_name"] = institution.name if institution else "Unassigned institution"
+        row["institution_code"] = institution.code if institution else None
+        results.append(row)
+    return results
+
+
 @router.post("/api/finance/fee-structures/{structure_id}/assign")
 def assign_fee_structure(structure_id: int, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     finance_actor(user, db)
@@ -137,6 +187,8 @@ def assign_fee_structure(structure_id: int, user: models.User = Depends(get_curr
     course=db.get(models.Course,structure.course_id) if structure.course_id else None
     stmt=select(models.Student).where(models.Student.institution_id==structure.institution_id)
     if course: stmt=stmt.where(models.Student.course==course.name)
+    batch=db.get(models.Batch,structure.batch_id) if structure.batch_id else None
+    if batch: stmt=stmt.where(models.Student.batch==batch.label)
     students=db.scalars(stmt).all()
     created=0
     for student in students:
@@ -145,6 +197,7 @@ def assign_fee_structure(structure_id: int, user: models.User = Depends(get_curr
             models.FeeAssignment.amount==structure.amount, models.FeeAssignment.due_date==structure.due_date))
         if not exists:
             db.add(models.FeeAssignment(student_id=student.id,institution_id=structure.institution_id,
+                fee_head_id=structure.fee_head_id,
                 amount=structure.amount,status="Unpaid",due_date=structure.due_date))
             created+=1
     write_audit(db,user,"FEE_ASSIGN","FEE_STRUCTURE",structure.id,{"assigned_count":created},structure.institution_id)
@@ -166,6 +219,138 @@ def finance_ledger(user: models.User = Depends(get_current_user), db: Session = 
             for a,st,inst in db.execute(stmt.order_by(models.FeeAssignment.id.desc())).all()]
 
 
+@router.post("/api/finance/offline-payments")
+def finance_create_offline_payment(payload: dict, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    finance_actor(user, db)
+    try:
+        student_id = int(payload.get("student_id") or 0)
+        amount = float(payload.get("amount") or 0)
+        paid_date = date.fromisoformat(payload.get("paid_date") or date.today().isoformat())
+    except (TypeError, ValueError):
+        raise HTTPException(422, "Enter a valid student, amount, and payment date")
+    if not math.isfinite(amount) or amount <= 0:
+        raise HTTPException(422, "Amount must be greater than zero")
+    payment_mode = str(payload.get("payment_mode") or "").strip()
+    if payment_mode not in OFFLINE_PAYMENT_MODES:
+        raise HTTPException(422, "Select a valid offline payment mode")
+    student = db.get(models.Student, student_id)
+    if not student:
+        raise HTTPException(404, "Student not found")
+
+    payment = models.Payment(
+        student_id=student.id,
+        institution_id=student.institution_id,
+        amount=amount,
+        status="Success",
+        paid_at=datetime.combine(paid_date, time.min),
+        payment_mode=payment_mode,
+        payment_reference=(str(payload.get("payment_reference") or "").strip() or None),
+        remarks=(str(payload.get("remarks") or "").strip() or None),
+    )
+    db.add(payment)
+    db.flush()
+
+    series = None
+    if student.institution_id:
+        series = db.scalar(
+            select(models.ReceiptSeries)
+            .where(
+                models.ReceiptSeries.institution_id == student.institution_id,
+                models.ReceiptSeries.is_active.is_(True),
+            )
+            .order_by(models.ReceiptSeries.id)
+            .with_for_update()
+        )
+    if series:
+        payment.receipt_number = f"{series.prefix}{series.next_number:06d}"
+        series.next_number += 1
+    else:
+        institution = db.get(models.Institution, student.institution_id) if student.institution_id else None
+        institution_code = institution.code if institution else "KMCT"
+        payment.receipt_number = f"OFF-{institution_code}-{payment.id:06d}"
+
+    db.add(models.StudentLedger(
+        institution_id=student.institution_id,
+        student_id=student.id,
+        entry_type="FEE_PAYMENT",
+        reference=payment.receipt_number,
+        debit=0,
+        credit=amount,
+        narration=f"Offline payment · {payment_mode}" + (f" · {payment.remarks}" if payment.remarks else ""),
+        entry_date=paid_date,
+    ))
+    assignments = db.scalars(
+        select(models.FeeAssignment)
+        .where(models.FeeAssignment.student_id == student.id)
+        .order_by(
+            models.FeeAssignment.due_date.is_(None),
+            models.FeeAssignment.due_date,
+            models.FeeAssignment.id,
+        )
+    ).all()
+    remaining_credit = float(db.scalar(
+        select(func.coalesce(func.sum(models.StudentLedger.credit), 0))
+        .where(models.StudentLedger.student_id == student.id)
+    ) or 0)
+    for assignment in assignments:
+        assigned_amount = float(assignment.amount or 0)
+        allocated = min(remaining_credit, assigned_amount)
+        if allocated >= assigned_amount:
+            assignment.status = "Paid"
+        elif allocated > 0:
+            assignment.status = "Partially Paid"
+        else:
+            assignment.status = "Unpaid"
+        remaining_credit = max(remaining_credit - assigned_amount, 0)
+    write_audit(
+        db, user, "OFFLINE_PAYMENT", "PAYMENT", payment.id,
+        {
+            "amount": amount,
+            "payment_mode": payment_mode,
+            "receipt_number": payment.receipt_number,
+            "payment_reference": payment.payment_reference,
+        },
+        student.institution_id,
+    )
+    try:
+        db.commit()
+        db.refresh(payment)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Unable to issue a unique payment receipt; retry the payment entry")
+    return {**serialize(payment), "student_no": student.student_no, "student_name": student.full_name}
+
+
+@router.get("/api/finance/offline-payments/recent")
+def finance_recent_offline_payments(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    finance_actor(user, db)
+    stmt = (
+        select(models.Payment, models.Student, models.Institution)
+        .join(models.Student, models.Student.id == models.Payment.student_id, isouter=True)
+        .join(models.Institution, models.Institution.id == models.Payment.institution_id, isouter=True)
+        .where(
+            models.Payment.status == "Success",
+            models.Payment.payment_mode.in_(OFFLINE_PAYMENT_MODES),
+        )
+        .order_by(models.Payment.paid_at.desc(), models.Payment.id.desc())
+        .limit(8)
+    )
+    return [
+        {
+            "id": payment.id,
+            "student_no": student.student_no if student else "—",
+            "student_name": student.full_name if student else "—",
+            "institution_name": institution.name if institution else "Unassigned institution",
+            "amount": payment.amount,
+            "payment_mode": payment.payment_mode,
+            "receipt_number": payment.receipt_number,
+            "payment_reference": payment.payment_reference,
+            "paid_at": payment.paid_at.isoformat() if payment.paid_at else None,
+        }
+        for payment, student, institution in db.execute(stmt).all()
+    ]
+
+
 @router.get("/api/finance/collection-report")
 def finance_collection_report(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     finance_actor(user, db)
@@ -174,7 +359,9 @@ def finance_collection_report(user: models.User = Depends(get_current_user), db:
           .join(models.Institution, models.Institution.id==models.Payment.institution_id, isouter=True))
     return [{"id":p.id,"student_no":st.student_no if st else "—","student_name":st.full_name if st else "—",
              "institution_name":inst.name if inst else "Unassigned institution",
-             "amount":p.amount,"status":p.status,"paid_at":p.paid_at.isoformat() if p.paid_at else None}
+             "amount":p.amount,"status":p.status,"paid_at":p.paid_at.isoformat() if p.paid_at else None,
+             "payment_mode":p.payment_mode,"receipt_number":p.receipt_number,
+             "payment_reference":p.payment_reference}
             for p,st,inst in db.execute(stmt.order_by(models.Payment.paid_at.desc())).all()]
 
 
@@ -191,6 +378,9 @@ def finance_list(resource: str, user: models.User = Depends(get_current_user), d
             institution = db.get(models.Institution, institution_id)
             item["institution_name"] = institution.name if institution else None
             item["institution_code"] = institution.code if institution else None
+        if resource == "fee-structures":
+            batch = db.get(models.Batch, record.batch_id) if record.batch_id else None
+            item["batch_label"] = batch.label if batch else record.academic_year
         if resource == "installments":
             structure = db.get(models.FeeStructure, record.fee_structure_id)
             item["institution_id"] = structure.institution_id if structure else None
@@ -228,6 +418,10 @@ def finance_create(resource: str, payload: dict, user: models.User = Depends(get
             raise HTTPException(422, "The selected course belongs to another institution")
         if head and head.institution_id != target_institution_id:
             raise HTTPException(422, "The selected fee head belongs to another institution")
+        batch = _validate_fee_structure_batch(
+            db, data.get("batch_id"), target_institution_id, data.get("course_id")
+        )
+        data["academic_year"] = batch.label
     if resource == "installments":
         structure = db.get(models.FeeStructure, data.get("fee_structure_id")) if data.get("fee_structure_id") else None
         if not structure:
@@ -262,6 +456,19 @@ def finance_update(resource: str, record_id: int, payload: dict, user: models.Us
             raise HTTPException(422, "The selected course belongs to another institution")
         if head and head.institution_id != target_institution_id:
             raise HTTPException(422, "The selected fee head belongs to another institution")
+        batch_id = changes.get("batch_id", obj.batch_id)
+        if batch_id is not None:
+            batch = _validate_fee_structure_batch(
+                db,
+                batch_id,
+                target_institution_id,
+                course_id,
+                require_active="batch_id" in changes,
+            )
+            if "batch_id" in changes:
+                changes["academic_year"] = batch.label
+        elif "batch_id" in changes:
+            _validate_fee_structure_batch(db, batch_id, target_institution_id, course_id)
     if resource == "installments":
         structure_id = changes.get("fee_structure_id", obj.fee_structure_id)
         structure = db.get(models.FeeStructure, structure_id)

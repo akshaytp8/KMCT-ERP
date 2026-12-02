@@ -1,0 +1,115 @@
+.leave-management-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.leave-management-tabs button {
+  border: 1px solid #dce3ef;
+  border-radius: 7px;
+  padding: 9px 13px;
+  background: #fff;
+  color: #52617d;
+  font-size: 11px;
+  font-weight: 600;
+}
+.leave-management-tabs button.selected {
+  border-color: #198fd0;
+  background: #eaf5fc;
+  color: #147db5;
+}
+.leave-management-note {
+  margin: 0 0 13px;
+  color: #74819a;
+  font-size: 10px;
+  line-height: 1.6;
+}
+.leave-management-create {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: end;
+  gap: 10px;
+  padding: 14px;
+  margin-bottom: 14px;
+  border: 1px solid #e5eaf2;
+  border-radius: 9px;
+  background: #fff;
+}
+.leave-management-create label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #586781;
+  font-size: 10px;
+  font-weight: 600;
+}
+.leave-management-create input:not([type="checkbox"]),
+.leave-management-create select {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  border: 1px solid #dfe5ef;
+  border-radius: 6px;
+  padding: 0 9px;
+  color: #34415b;
+  background: #fff;
+  font-size: 10px;
+}
+.leave-management-create .leave-management-paid {
+  min-height: 34px;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+}
+.leave-management-paid input {
+  accent-color: #168ed0;
+}
+.leave-management-input {
+  width: 100px;
+  height: 32px;
+  border: 1px solid #dfe5ef;
+  border-radius: 6px;
+  padding: 0 8px;
+  color: #34415b;
+  background: #fff;
+  font-size: 10px;
+}
+.leave-management-input:focus,
+.leave-management-search input:focus {
+  outline: 0;
+  border-color: #7cb9de;
+  box-shadow: 0 0 0 3px rgba(25, 143, 208, 0.08);
+}
+.leave-management-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+.leave-management-actions .primary-btn,
+.leave-management-actions .secondary-btn {
+  padding: 7px 9px;
+  font-size: 9px;
+}
+.leave-management-search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.leave-management-search input {
+  width: min(340px, 100%);
+  height: 36px;
+  border: 1px solid #dfe5ef;
+  border-radius: 6px;
+  padding: 0 10px;
+  color: #34415b;
+  font-size: 11px;
+}
+.leave-management-search .primary-btn {
+  height: 36px;
+}
+@media (max-width: 560px) {
+  .leave-management-tabs button {
+    flex: 1;
+    padding: 8px;
+  }
+}

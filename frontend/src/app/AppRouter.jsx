@@ -6,7 +6,6 @@ import FinanceAdminPortal from '../portals/finance-admin/FinanceAdminPortal';
 import HRAdminPortal from '../portals/hr-admin/HRAdminPortal';
 import FacultyPortal from '../portals/faculty/FacultyPortal';
 import StudentPortal from '../portals/student/StudentPortal';
-import AdminPortal from '../portals/admin/AdminPortal';
 
 export default function AppRouter() {
   const [authenticated, setAuthenticated] = useState(Boolean(getToken()));
@@ -29,7 +28,6 @@ export default function AppRouter() {
   if (user.role === 'SUPERADMIN') return <SuperAdminPortal user={user} onLogout={handleLogout} />;
   if (user.role === 'FINANCE_ADMIN') return <FinanceAdminPortal user={user} onLogout={handleLogout} />;
   if (user.role === 'HR_ADMIN') return <HRAdminPortal user={user} onLogout={handleLogout} />;
-  if (user.role === 'ADMIN') return <AdminPortal user={user} onLogout={handleLogout} />;
   if (['FACULTY', 'HOD', 'PRINCIPAL'].includes(user.role)) return <FacultyPortal user={user} onLogout={handleLogout} />;
   if (user.role === 'STUDENT') return <StudentPortal user={user} onLogout={handleLogout} />;
   clearToken();

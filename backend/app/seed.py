@@ -155,11 +155,6 @@ def seed_database(db):
     linked_users = {}
     for username, full_name, email, role_key, employee_no, designation, department in staff_accounts:
         employee = db.scalar(select(Employee).where(Employee.employee_no == employee_no))
-        if not employee:
-            employee = Employee(institution_id=ncp.id, employee_no=employee_no, full_name=full_name,
-                                department=department, designation=designation, status="Active")
-            db.add(employee)
-            db.flush()
         role = db.scalar(select(Role).where(Role.key == role_key))
         staff_user = db.scalar(select(User).where(User.username == username))
         if not staff_user:
@@ -173,7 +168,7 @@ def seed_database(db):
         linked_users[username] = (staff_user, employee)
 
     faculty_user, faculty_employee = linked_users["faculty"]
-    if not db.scalar(select(FacultyProfile).where(FacultyProfile.user_id == faculty_user.id)):
+    if faculty_employee and not db.scalar(select(FacultyProfile).where(FacultyProfile.user_id == faculty_user.id)):
         db.add(FacultyProfile(user_id=faculty_user.id, employee_id=faculty_employee.id, institution_id=ncp.id))
 
     # Demo student records are intentionally minimal and belong to the NCP pilot institution.
@@ -236,7 +231,7 @@ def seed_database(db):
                                      is_paid=True, is_active=True)
             db.add(leave_type)
             db.flush()
-        if not db.scalar(select(HRLeaveBalance).where(
+        if faculty_employee and not db.scalar(select(HRLeaveBalance).where(
             HRLeaveBalance.employee_id == faculty_employee.id, HRLeaveBalance.leave_type_id == leave_type.id)):
             db.add(HRLeaveBalance(institution_id=ncp.id, employee_id=faculty_employee.id,
                 leave_type_id=leave_type.id, opening_balance=quota, credited=0, used=0))

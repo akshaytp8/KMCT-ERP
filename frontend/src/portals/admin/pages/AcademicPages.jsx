@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../../shared/api/client';
-import { CalendarDays, Plus, Save, RefreshCw } from 'lucide-react';
+import { CalendarDays, Pencil, Plus, Save, RefreshCw, Trash2 } from 'lucide-react';
 
 function Field({label,children,wide=false}){return <label className={`admin-field ${wide?'wide':''}`}><span>{label}</span>{children}</label>}
 function Panel({title,subtitle,children,actions}){return <section className="panel admin-panel"><div className="admin-panel-head"><div><h3>{title}</h3>{subtitle&&<p>{subtitle}</p>}</div>{actions}</div>{children}</section>}
@@ -55,7 +55,7 @@ export function TimetablePage({mode,refresh,changed,user}) {
         <Field label="End time *"><input type="time" required value={form.end_time} onChange={e=>setForm({...form,end_time:e.target.value})}/></Field>
         <Field label="Assigned faculty *"><select required value={form.faculty_user_id} onChange={e=>setForm({...form,faculty_user_id:e.target.value})}><option value="">Select faculty account</option>{faculty.map(f=><option key={f.id} value={f.id}>{f.full_name}</option>)}</select></Field>
         <Field label="Student IDs (comma separated)" wide><input value={form.student_ids} onChange={e=>setForm({...form,student_ids:e.target.value})} placeholder="1, 2, 3 (optional when editing; leave empty when no initial student allocation)"/></Field>
-        <div className="admin-form-actions"><button className="primary-btn"><Save size={15}/>{editing?'Save changes':'Create class'}</button>{editing&&<button type="button" className="secondary-btn" onClick={()=>{setEditing(null);setForm(empty)}}>Cancel edit</button>}</div>
+        <div className="admin-form-actions"><button className={`primary-btn ${editing?'save-btn':''}`}><Save size={15}/>{editing?'Save changes':'Create class'}</button>{editing&&<button type="button" className="secondary-btn" onClick={()=>{setEditing(null);setForm(empty)}}>Cancel edit</button>}</div>
       </form>
       <p className="admin-helper">Student IDs can be found in Student Master. Existing classes can be edited to update faculty assignment, schedule and student allocation.</p>
     </Panel>
@@ -64,7 +64,7 @@ export function TimetablePage({mode,refresh,changed,user}) {
         {key:'title',label:'CLASS'},{key:'subject',label:'SUBJECT'},{key:'course',label:'COURSE'},{key:'batch',label:'BATCH'},
         {key:'semester',label:'SEMESTER'},{key:'faculty_name',label:'FACULTY'},{key:'weekday',label:'DAY'},
         {key:'start_time',label:'TIME',render:r=>`${r.start_time}–${r.end_time}`},{key:'student_count',label:'STUDENTS'},
-        {key:'actions',label:'ACTIONS',render:r=><div className="admin-row-actions"><button className="admin-link" onClick={()=>edit(r)}>Edit</button><button className="admin-link danger" onClick={()=>remove(r)}>Delete</button></div>}
+        {key:'actions',label:'ACTIONS',render:r=><div className="admin-row-actions"><button type="button" className="row-icon edit" title={`Edit ${r.title}`} aria-label={`Edit ${r.title}`} onClick={()=>edit(r)}><Pencil size={14}/></button><button type="button" className="row-icon delete" title={`Delete ${r.title}`} aria-label={`Delete ${r.title}`} onClick={()=>remove(r)}><Trash2 size={14}/></button></div>}
       ]} rows={classes}/>
     </Panel>
   </>;

@@ -158,6 +158,7 @@ class Employee(Base):
     full_name: Mapped[str] = mapped_column(String(180))
     department: Mapped[str | None] = mapped_column(String(140), nullable=True)
     designation: Mapped[str | None] = mapped_column(String(140), nullable=True)
+    faculty_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
     status: Mapped[str] = mapped_column(String(40), default="Active")
 
 class FeeAssignment(Base):
@@ -178,6 +179,10 @@ class Payment(Base):
     amount: Mapped[float] = mapped_column(Float, default=0)
     status: Mapped[str] = mapped_column(String(40), default="Success")
     paid_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    payment_mode: Mapped[str] = mapped_column(String(50), default="Online", server_default="Online")
+    receipt_number: Mapped[str | None] = mapped_column(String(100), nullable=True, unique=True, index=True)
+    payment_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 class AttendanceRecord(Base):
     __tablename__ = "attendance_records"
@@ -218,6 +223,7 @@ class FeeStructure(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
     course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id"), nullable=True, index=True)
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id"), nullable=True, index=True)
     fee_head_id: Mapped[int | None] = mapped_column(ForeignKey("fee_heads.id"), nullable=True)
     amount: Mapped[float] = mapped_column(Float, default=0)
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -346,6 +352,7 @@ class HRLeaveType(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     institution_id: Mapped[int | None] = mapped_column(ForeignKey("institutions.id"), nullable=True, index=True)
     name: Mapped[str] = mapped_column(String(80))
+    faculty_type: Mapped[str] = mapped_column(String(30), default="ALL", server_default="ALL")
     annual_quota: Mapped[float] = mapped_column(Float, default=0)
     is_paid: Mapped[bool] = mapped_column(Boolean, default=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
